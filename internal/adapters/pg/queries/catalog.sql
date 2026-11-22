@@ -108,3 +108,6 @@ UPDATE order_line_items SET part_id = @to_id WHERE part_id = @from_id;
 
 -- name: MoveInstallationsToPart :exec
 UPDATE installations SET part_id = @to_id WHERE part_id = @from_id;
+
+-- name: ManufacturerByID :one
+SELECT id, name FROM manufacturers WHERE id = $1;

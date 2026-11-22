@@ -183,3 +183,8 @@ func (r Catalog) MovePartRefs(ctx context.Context, fromID, toID int64) error {
 	}
 	return nil
 }
+
+func (r Catalog) ManufacturerByID(ctx context.Context, id int64) (domain.Manufacturer, error) {
+	m, err := r.q(ctx).ManufacturerByID(ctx, id)
+	return domain.Manufacturer{ID: m.ID, Name: m.Name}, mapErr(err)
+}

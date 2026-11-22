@@ -287,7 +287,11 @@ func (s *Server) exec(w http.ResponseWriter, r *http.Request, status int, page, 
 	if v.Errors != nil {
 		tr := domain.FieldErrors{}
 		for k, key := range v.Errors {
-			tr[k] = s.tpl.bundle.T(loc, key)
+			if s.tpl.bundle.Has(loc, key) {
+				tr[k] = s.tpl.bundle.T(loc, key)
+			} else {
+				tr[k] = key // already translated (message with arguments)
+			}
 		}
 		v.Errors = tr
 	}

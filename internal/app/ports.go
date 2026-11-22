@@ -113,6 +113,7 @@ type CatalogRepo interface {
 	DeletePart(ctx context.Context, id int64) error
 
 	// merging duplicates
+	ManufacturerByID(ctx context.Context, id int64) (domain.Manufacturer, error)
 	ModelsByManufacturer(ctx context.Context, manufacturerID int64) ([]domain.DeviceModel, error)
 	PartsByManufacturer(ctx context.Context, manufacturerID int64) ([]domain.Part, error)
 	MoveDevicesToModel(ctx context.Context, fromID, toID int64) error

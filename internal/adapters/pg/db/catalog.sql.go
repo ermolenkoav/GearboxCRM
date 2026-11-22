@@ -282,6 +282,17 @@ func (q *Queries) ListParts(ctx context.Context, arg ListPartsParams) ([]ListPar
 	return items, nil
 }
 
+const manufacturerByID = `-- name: ManufacturerByID :one
+SELECT id, name FROM manufacturers WHERE id = $1
+`
+
+func (q *Queries) ManufacturerByID(ctx context.Context, id int64) (Manufacturer, error) {
+	row := q.db.QueryRow(ctx, manufacturerByID, id)
+	var i Manufacturer
+	err := row.Scan(&i.ID, &i.Name)
+	return i, err
+}
+
 const mergeStockItems = `-- name: MergeStockItems :exec
 INSERT INTO stock_items (master_id, part_id, sale_price, min_qty)
 SELECT s.master_id, $1::bigint, s.sale_price, s.min_qty FROM stock_items s WHERE s.part_id = $2::bigint

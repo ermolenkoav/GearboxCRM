@@ -1,7 +1,9 @@
 package web
 
 import (
+	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 
 	"gearboxcrm/internal/app"
@@ -86,9 +88,8 @@ func (s *Server) parts(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	q := r.URL.Query()
 	var err error
-	if d.Parts, err = s.svc.Catalog.Parts(r.Context(), app.PartFilter{Q: q.Get("q"), Kind: domain.PartKind(q.Get("kind")), Category: q.Get("category")}); err != nil {
+	if d.Parts, err = s.svc.Catalog.Parts(r.Context(), partFilter(r.URL.Query())); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -210,7 +211,11 @@ func (s *Server) catalogError(w http.ResponseWriter, r *http.Request, tab string
 		if !ok {
 			return
 		}
-		d.Parts, _ = s.svc.Catalog.Parts(r.Context(), app.PartFilter{})
+		var err error
+		if d.Parts, err = s.svc.Catalog.Parts(r.Context(), partFilter(refererQuery(r))); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 		if s.fillMerge(w, r, &d) {
 			s.renderCatalog(w, r, http.StatusUnprocessableEntity, "catalog/parts", d, fe)
 		}
@@ -219,7 +224,11 @@ func (s *Server) catalogError(w http.ResponseWriter, r *http.Request, tab string
 		if !ok {
 			return
 		}
-		d.Models, _ = s.svc.Catalog.Models(r.Context(), "")
+		var err error
+		if d.Models, err = s.svc.Catalog.Models(r.Context(), refererQuery(r).Get("q")); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 		if s.fillMerge(w, r, &d) {
 			s.renderCatalog(w, r, http.StatusUnprocessableEntity, "catalog/models", d, fe)
 		}
@@ -312,8 +321,8 @@ func (s *Server) categorySave(w http.ResponseWriter, r *http.Request) {
 
 // fillMerge loads the full list of the tab's records for the merge form (admins only).
 func (s *Server) fillMerge(w http.ResponseWriter, r *http.Request, d *catalogData) bool {
-	if u, _ := userFrom(r); !u.IsAdmin() {
-		return true
+	if u, _ := userFrom(r); !u.IsAdmin() || r.Header.Get("HX-Target") == "catalog-rows" {
+		return true // the rows fragment does not render the merge form
 	}
 	ctx := r.Context()
 	switch d.Tab {
@@ -327,7 +336,7 @@ func (s *Server) fillMerge(w http.ResponseWriter, r *http.Request, d *catalogDat
 			d.Merge = append(d.Merge, mergeOption{ID: p.ID, Title: p.Title() + " · " + s.T(r, "kind."+string(p.Kind)) + ", " + s.T(r, "unit."+string(p.Unit))})
 		}
 	case "models":
-		models, err := s.svc.Catalog.Models(ctx, "")
+		models, err := s.svc.Catalog.AllModels(ctx)
 		if err != nil {
 			s.fail(w, r, err)
 			return false
@@ -360,6 +369,11 @@ func (s *Server) merge(w http.ResponseWriter, r *http.Request, tab string,
 		return
 	}
 	if e := do(actor, from, into); e != nil {
+		var conflict *domain.MergeConflictError
+		if errors.As(e, &conflict) { // message with the part name, already translated
+			s.catalogError(w, r, tab, domain.FieldErrors{"into": s.T(r, "err.merge_part_conflict", conflict.PartName)})
+			return
+		}
 		if fe, ok := isFieldErr(e); ok {
 			s.catalogError(w, r, tab, fe)
 			return
@@ -387,4 +401,16 @@ func (s *Server) manufacturersMerge(w http.ResponseWriter, r *http.Request) {
 	s.merge(w, r, "manufacturers", func(a domain.User, from, into int64) error {
 		return s.svc.Catalog.MergeManufacturers(r.Context(), a, from, into)
 	})
+}
+
+func partFilter(q url.Values) app.PartFilter {
+	return app.PartFilter{Q: q.Get("q"), Kind: domain.PartKind(q.Get("kind")), Category: q.Get("category")}
+}
+
+// refererQuery is the query of the page a form was posted from (its list filters).
+func refererQuery(r *http.Request) url.Values {
+	if u, err := url.Parse(r.Header.Get("Referer")); err == nil {
+		return u.Query()
+	}
+	return url.Values{}
 }

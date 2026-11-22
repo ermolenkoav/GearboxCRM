@@ -53,6 +53,11 @@ func (c *CatalogService) Models(ctx context.Context, q string) ([]domain.DeviceM
 	return c.repo.ListModels(ctx, strings.TrimSpace(q), 200)
 }
 
+// AllModels returns every model (merge form, pickers that must not miss any).
+func (c *CatalogService) AllModels(ctx context.Context) ([]domain.DeviceModel, error) {
+	return c.repo.ListModels(ctx, "", 100000)
+}
+
 func (c *CatalogService) Model(ctx context.Context, id int64) (domain.DeviceModel, error) {
 	return c.repo.ModelByID(ctx, id)
 }
@@ -175,6 +180,12 @@ func (c *CatalogService) MergeManufacturers(ctx context.Context, actor domain.Us
 		return domain.FieldErrors{"into": "err.merge_same"}
 	}
 	return c.tx.Do(ctx, func(ctx context.Context) error {
+		if _, err := c.repo.ManufacturerByID(ctx, toID); err != nil {
+			return err
+		}
+		if _, err := c.repo.ManufacturerByID(ctx, fromID); err != nil {
+			return err
+		}
 		targetModels, err := c.repo.ModelsByManufacturer(ctx, toID)
 		if err != nil {
 			return err
@@ -199,6 +210,12 @@ func (c *CatalogService) MergeManufacturers(ctx context.Context, actor domain.Us
 		parts, err := c.repo.PartsByManufacturer(ctx, fromID)
 		if err != nil {
 			return err
+		}
+		// Check every same-name pair first and name the offending part.
+		for _, p := range parts {
+			if dup, ok := findPart(targetParts, p.Name); ok && p.CanMergeInto(dup) != nil {
+				return &domain.MergeConflictError{PartName: p.Name}
+			}
 		}
 		for _, p := range parts {
 			if dup, ok := findPart(targetParts, p.Name); ok {

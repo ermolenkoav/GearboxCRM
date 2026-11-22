@@ -372,6 +372,7 @@ observations_n.other = "%d observations"
 12 = "Dec"
 
 [err]
+merge_part_conflict = "Both manufacturers have a part “%s” of different kind or unit — rename or fix one of them first"
 merge_same = "Choose two different records"
 merge_incompatible = "Only parts of the same kind and unit can be merged"
 required = "Required"

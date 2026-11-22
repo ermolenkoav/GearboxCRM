@@ -143,3 +143,39 @@ func TestMergeManufacturersAndModels(t *testing.T) {
 	}
 	_ = targetPart
 }
+
+func TestMergeManufacturersGuards(t *testing.T) {
+	e := setup(t)
+	gg, err := e.svc.Catalog.Manufacturers(e.ctx, "G&G")
+	must(t, err)
+	dupM, err := e.svc.Catalog.CreateManufacturer(e.ctx, "G and G")
+	must(t, err)
+	movable, err := e.svc.Catalog.CreateModel(e.ctx, dupM.ID, "CM16 Raider")
+	must(t, err)
+
+	// review #3: a missing target must not delete the source
+	if err := e.svc.Catalog.MergeManufacturers(e.ctx, e.a, dupM.ID, 999999); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("missing target: %v", err)
+	}
+	if ms, _ := e.svc.Catalog.Manufacturers(e.ctx, "G and G"); len(ms) != 1 {
+		t.Fatal("source must survive a failed merge")
+	}
+
+	// review #2: same-name parts of different units → conflict naming the part, nothing changes
+	grams := domain.Part{Name: "Grease", Kind: domain.KindConsumable, Unit: domain.UnitG, ManufacturerID: &dupM.ID}
+	_, err = e.svc.Catalog.CreatePart(e.ctx, grams)
+	must(t, err)
+	ml := domain.Part{Name: "grease", Kind: domain.KindConsumable, Unit: domain.UnitML, ManufacturerID: &gg[0].ID}
+	_, err = e.svc.Catalog.CreatePart(e.ctx, ml)
+	must(t, err)
+
+	var conflict *domain.MergeConflictError
+	if err := e.svc.Catalog.MergeManufacturers(e.ctx, e.a, dupM.ID, gg[0].ID); !errors.As(err, &conflict) || conflict.PartName != "Grease" {
+		t.Fatalf("expected conflict on Grease, got %v", err)
+	}
+	m, err := e.svc.Catalog.Model(e.ctx, movable.ID)
+	must(t, err)
+	if m.ManufacturerID != dupM.ID {
+		t.Fatal("a conflicting merge must roll back entirely")
+	}
+}
