@@ -88,7 +88,7 @@ func cacheStatic(h http.Handler) http.Handler {
 func (s *Server) manifest(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/manifest+json")
 	_, _ = w.Write([]byte(`{"name":"GearboxCRM","short_name":"Gearbox","start_url":"/","display":"standalone",` +
-		`"background_color":"#f4f7fb","theme_color":"#1e88e5","icons":[` +
+		`"background_color":"#f4f7fb","theme_color":"#1565c0","icons":[` +
 		`{"src":"/static/icons/icon-192.png","sizes":"192x192","type":"image/png"},` +
 		`{"src":"/static/icons/icon-256.png","sizes":"256x256","type":"image/png"}]}`))
 }
@@ -115,6 +115,11 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 func (s *Server) errorPage(w http.ResponseWriter, r *http.Request, code int, key string) {
+	if r.Header.Get("HX-Request") == "true" {
+		// a fragment request (e.g. the order's work block) must not get a page nested inside it
+		w.Header().Set("HX-Retarget", "body")
+		w.Header().Set("HX-Reswap", "innerHTML")
+	}
 	v := s.view(r, "", nil)
 	v.Error = s.T(r, key)
 	v.Title = v.Error

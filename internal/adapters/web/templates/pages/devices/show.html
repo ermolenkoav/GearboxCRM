@@ -22,14 +22,14 @@
   <td data-label="{{t "devices.component"}}">{{.Part.Title}}{{if gt .Qty 1000}} ×{{num .Qty}}{{end}}</td><td data-label="{{t "stock.category"}}">{{category .Part.CategoryCode $.Data.Categories}}</td>
   <td data-label="{{t "devices.installed_on"}}">{{if .Approximate}}≈{{end}}{{date .InstalledOn}}{{with .InstalledOrder}} · <a href="/orders/{{.}}">{{t "orders.order"}}</a>{{end}}</td>
   <td class="num" data-label="{{t "devices.days"}}">{{.Resource.Days}}</td><td class="num" data-label="{{t "devices.shots"}}">{{int .Resource.Shots}}</td>
-  <td>{{if not .InstalledOrder}}<form method="post" action="/devices/{{$.Data.Device.ID}}/installations/{{.ID}}/delete" data-confirm="{{t "common.delete_confirm"}}"><button class="btn sm ghost">×</button></form>{{end}}</td>
+  <td>{{if not .InstalledOrder}}<form method="post" action="/devices/{{$.Data.Device.ID}}/installations/{{.ID}}/delete" data-confirm="{{t "common.delete_confirm"}}"><button class="btn sm ghost" title="{{t "common.delete"}}" aria-label="{{t "common.delete"}}">×</button></form>{{end}}</td>
 </tr>{{else}}<tr><td colspan="6" class="muted">{{t "common.empty"}}</td></tr>{{end}}
 </tbody></table>
-<details style="margin:.6rem 0 1rem"><summary>{{t "devices.add_manual"}}</summary>
+<details style="margin:.6rem 0 1rem" {{if $.Errors}}open{{end}}><summary>{{t "devices.add_manual"}}</summary>
   <form method="post" action="/devices/{{.Device.ID}}/installations" class="row card" style="margin-top:.5rem">
-    <label><span>{{t "devices.component"}}</span><select name="part_id" required><option value="">—</option>{{range .Parts}}<option value="{{.ID}}">{{.Title}}</option>{{end}}</select></label>
-    <label class="shrink"><span>{{t "stock.qty"}}</span><input name="qty" value="1" class="qty-in"></label>
-    <label class="shrink"><span>{{t "devices.installed_on"}} ≈</span><input type="date" name="installed_on" required></label>
+    <label class="{{if $.Err "part_id"}}has-error{{end}}"><span>{{t "devices.component"}}</span><select name="part_id" required><option value="">—</option>{{range .Parts}}<option value="{{.ID}}" {{if eq (print .ID) ($.Val "part_id")}}selected{{end}}>{{.Title}}</option>{{end}}</select>{{template "err" ($.Err "part_id")}}</label>
+    <label class="shrink {{if $.Err "qty"}}has-error{{end}}"><span>{{t "stock.qty"}}</span><input name="qty" value="{{$.ValOr "qty" "1"}}" class="qty-in" inputmode="decimal">{{template "err" ($.Err "qty")}}</label>
+    <label class="shrink {{if $.Err "installed_on"}}has-error{{end}}"><span>{{t "devices.installed_on"}} ≈</span><input type="date" name="installed_on" value="{{$.Val "installed_on"}}" required>{{template "err" ($.Err "installed_on")}}</label>
     <button class="btn shrink">{{t "common.add"}}</button>
   </form></details>
 <h2>{{t "devices.history"}}</h2>

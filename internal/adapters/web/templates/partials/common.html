@@ -11,8 +11,8 @@
 
 {{define "speed-input"}}
 <div class="speed">
-  <input name="{{.name}}" inputmode="decimal" value="{{.value}}" placeholder="0">
-  <select name="{{.name}}_unit" aria-label="unit"><option value="mps">{{t "unit.mps"}}</option><option value="fps">fps</option></select>
+  <input name="{{.name}}" inputmode="decimal" value="{{.value}}" placeholder="0" aria-label="{{t "orders.speed"}}">
+  <select name="{{.name}}_unit" aria-label="{{t "orders.speed_unit"}}"><option value="mps">{{t "unit.mps"}}</option><option value="fps" {{if eq (print .unit) "fps"}}selected{{end}}>fps</option></select>
 </div>{{end}}
 
 {{define "order-rows"}}

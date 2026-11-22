@@ -191,6 +191,10 @@ type deviceCardData struct {
 }
 
 func (s *Server) deviceShow(w http.ResponseWriter, r *http.Request) {
+	s.renderDeviceCard(w, r, http.StatusOK, nil)
+}
+
+func (s *Server) renderDeviceCard(w http.ResponseWriter, r *http.Request, code int, fe domain.FieldErrors) {
 	card, err := s.svc.Clients.DeviceCard(r.Context(), scope(r), pathID(r, "id"))
 	if err != nil {
 		s.fail(w, r, err)
@@ -203,7 +207,10 @@ func (s *Server) deviceShow(w http.ResponseWriter, r *http.Request) {
 	}
 	v := s.view(r, "clients", deviceCardData{DeviceCard: card, Parts: parts, Categories: s.categories(r)})
 	v.Title = card.Device.Title()
-	s.render(w, r, http.StatusOK, "devices/show", v)
+	if fe != nil {
+		v.Errors, v.Form = fe, r.PostForm
+	}
+	s.render(w, r, code, "devices/show", v)
 }
 
 func (s *Server) deviceEdit(w http.ResponseWriter, r *http.Request) {
@@ -243,9 +250,14 @@ func (s *Server) installationAdd(w http.ResponseWriter, r *http.Request) {
 	if qty == 0 {
 		qty = domain.QtyOf(1)
 	}
-	err := s.svc.Clients.AddManualInstallation(r.Context(), scope(r), id, f.id("part_id"), qty, f.date("installed_on"))
-	if _, ok := isFieldErr(err); ok {
-		setFlash(w, "flash.check_form")
+	on := f.date("installed_on")
+	err := f.err()
+	if err == nil {
+		err = s.svc.Clients.AddManualInstallation(r.Context(), scope(r), id, f.id("part_id"), qty, on)
+	}
+	if fe, ok := isFieldErr(err); ok {
+		s.renderDeviceCard(w, r, http.StatusUnprocessableEntity, fe)
+		return
 	} else if err != nil {
 		s.fail(w, r, err)
 		return

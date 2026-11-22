@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"strconv"
 	"strings"
 	"time"
 
@@ -185,7 +186,13 @@ func (r *Renderer) funcs(loc i18n.Locale) template.FuncMap {
 			return int(math.Round(float64(v) * 100 / float64(max)))
 		},
 		"financeChart": financeChart,
-		"monthShort":   func(m int) string { return b.T(loc, fmt.Sprintf("month_short.%d", m)) },
+		"shotsIn": func(p *int64) string {
+			if p == nil {
+				return ""
+			}
+			return strconv.FormatInt(*p, 10)
+		},
+		"monthShort": func(m int) string { return b.T(loc, fmt.Sprintf("month_short.%d", m)) },
 		"dict": func(kv ...any) map[string]any {
 			m := map[string]any{}
 			for i := 0; i+1 < len(kv); i += 2 {
@@ -249,6 +256,15 @@ func (v View) Err(field string) string { return v.Errors[field] }
 
 // Val returns the submitted value of a field.
 func (v View) Val(field string) string { return v.Form.Get(field) }
+
+// ValOr returns the submitted value if the field was submitted (re-render after an
+// error keeps what the user typed), otherwise def (the stored value).
+func (v View) ValOr(field, def string) string {
+	if vs, ok := v.Form[field]; ok && len(vs) > 0 {
+		return vs[0]
+	}
+	return def
+}
 
 func (s *Server) view(r *http.Request, nav string, data any) View {
 	v := View{Locale: string(localeFrom(r)), Path: r.URL.Path, Query: r.URL.Query(), Data: data, Version: s.version, Nav: nav,

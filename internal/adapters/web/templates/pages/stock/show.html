@@ -11,8 +11,8 @@
   <form method="post" action="/stock/{{$it.PartID}}" class="card stack">
     <h3>{{t "stock.settings"}}</h3>
     <div class="row">
-      <label class="{{if .Err "sale_price"}}has-error{{end}}"><span>{{t "stock.sale_price"}}</span><input name="sale_price" value="{{moneyIn $it.SalePrice}}" inputmode="decimal">{{template "err" (.Err "sale_price")}}</label>
-      <label><span>{{t "stock.min"}} ({{t (print "unit." $u)}})</span><input name="min_qty" value="{{qtyIn $it.MinQty}}" inputmode="decimal"></label>
+      <label class="{{if .Err "sale_price"}}has-error{{end}}"><span>{{t "stock.sale_price"}}</span><input name="sale_price" value="{{.ValOr "sale_price" (moneyIn $it.SalePrice)}}" inputmode="decimal">{{template "err" (.Err "sale_price")}}</label>
+      <label class="{{if .Err "min_qty"}}has-error{{end}}"><span>{{t "stock.min"}} ({{t (print "unit." $u)}})</span><input name="min_qty" value="{{.ValOr "min_qty" (qtyIn $it.MinQty)}}" inputmode="decimal">{{template "err" (.Err "min_qty")}}</label>
     </div>
     <button class="btn">{{t "common.save"}}</button>
   </form>

@@ -144,14 +144,15 @@ func (s *Server) orderCreate(w http.ResponseWriter, r *http.Request) {
 }
 
 type orderData struct {
-	Order      domain.Order
-	Totals     domain.Totals
-	Log        []app.StatusChange
-	Templates  []app.TemplateView
-	Components []domain.StockItem
-	Consumable []domain.StockItem
-	AllParts   []domain.Part
-	Message    string
+	Order       domain.Order
+	Totals      domain.Totals
+	Log         []app.StatusChange
+	Templates   []app.TemplateView
+	Components  []domain.StockItem
+	Consumable  []domain.StockItem
+	AllParts    []domain.Part
+	Message     string // page-level (status changes), shown at the top
+	WorkMessage string // shown in the work block (HTMX updates of lines)
 }
 
 func (s *Server) orderData(r *http.Request, id int64) (orderData, error) {
@@ -234,9 +235,12 @@ func (s *Server) work(w http.ResponseWriter, r *http.Request, err error) {
 		s.fail(w, r, derr)
 		return
 	}
-	d.Message = msg
+	d.WorkMessage = msg
 	v := s.view(r, "orders", d)
 	v.Errors = fe
+	if err != nil {
+		v.Form = r.PostForm // keep what was typed in the add forms
+	}
 	s.fragment(w, r, code, "orders/show", "work", v)
 }
 

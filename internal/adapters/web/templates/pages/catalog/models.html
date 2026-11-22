@@ -12,8 +12,8 @@
 {{define "rows"}}
 <table class="table"><thead><tr><th>{{t "catalog.manufacturer"}}</th><th>{{t "catalog.model_name"}}</th></tr></thead><tbody>
 {{range .Data.Models}}<tr><td>{{.ManufacturerName}}</td><td>
-  {{if $.User.IsAdmin}}<form method="post" action="/catalog/models/{{.ID}}" class="row"><input type="hidden" name="manufacturer_id" value="{{.ManufacturerID}}"><input name="name" value="{{.Name}}"><button class="btn sm ghost shrink">✓</button>
-  <button class="btn sm ghost shrink" formaction="/catalog/models/{{.ID}}/delete" data-confirm="{{t "common.delete_confirm"}}">×</button></form>{{else}}{{.Name}}{{end}}
+  {{if $.User.IsAdmin}}<form method="post" action="/catalog/models/{{.ID}}" class="row"><input type="hidden" name="manufacturer_id" value="{{.ManufacturerID}}"><input name="name" value="{{.Name}}" aria-label="{{t "catalog.name"}}"><button class="btn sm ghost shrink" title="{{t "common.save"}}" aria-label="{{t "common.save"}}">✓</button>
+  <button class="btn sm ghost shrink" formaction="/catalog/models/{{.ID}}/delete" data-confirm="{{t "common.delete_confirm"}}" title="{{t "common.delete"}}" aria-label="{{t "common.delete"}}">×</button></form>{{else}}{{.Name}}{{end}}
 </td></tr>{{else}}<tr><td colspan="2" class="muted">{{t "common.empty"}}</td></tr>{{end}}
 </tbody></table>
 {{end}}

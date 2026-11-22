@@ -4,7 +4,7 @@
 <form method="post" action="{{if $t.ID}}/services/{{$t.ID}}{{else}}/services{{end}}" class="stack card" style="max-width:760px" hx-boost="false">
   <div class="row">
     <label class="{{if .Err "name"}}has-error{{end}}"><span>{{t "services.name"}} *</span><input name="name" value="{{$t.Name}}" required>{{template "err" (.Err "name")}}</label>
-    <label class="shrink {{if .Err "sale_price"}}has-error{{end}}"><span>{{t "stock.sale_price"}} *</span><input name="sale_price" value="{{moneyIn $t.SalePrice}}" class="price-in" required>{{template "err" (.Err "sale_price")}}</label>
+    <label class="shrink {{if .Err "sale_price"}}has-error{{end}}"><span>{{t "stock.sale_price"}} *</span><input name="sale_price" value="{{moneyIn $t.SalePrice}}" class="price-in" inputmode="decimal" required>{{template "err" (.Err "sale_price")}}</label>
   </div>
   <label><input type="checkbox" name="active" {{if $t.Active}}checked{{end}}> {{t "services.active"}}</label>
   <h3>{{t "services.consumables"}}</h3>
@@ -21,5 +21,5 @@
 {{define "tpl-row"}}<tr>
   <td><select name="item_part" aria-label="part"><option value="">—</option>{{range .Parts}}<option value="{{.ID}}" {{if eq .ID $.PartID}}selected{{end}}>{{.Title}} ({{t (print "unit." .Unit)}})</option>{{end}}</select></td>
   <td class="num"><input name="item_qty" value="{{.Qty}}" class="qty-in" inputmode="decimal" aria-label="qty"></td>
-  <td><button type="button" class="btn sm ghost" data-remove-row>×</button></td>
+  <td><button type="button" class="btn sm ghost" data-remove-row title="{{t "common.delete"}}" aria-label="{{t "common.delete"}}">×</button></td>
 </tr>{{end}}

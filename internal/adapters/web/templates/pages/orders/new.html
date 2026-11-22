@@ -12,7 +12,7 @@
       <label><span>{{t "orders.find_client"}}</span><input type="search" name="client_q" placeholder="{{t "clients.search"}}" autocomplete="off"
         hx-get="/lookup/clients" hx-trigger="input changed delay:300ms" hx-target="#client-results"></label>
       <div id="client-results" class="results"></div>
-      <details {{if .Errors}}open{{end}} {{if not .Form.client_q}}{{end}}><summary>{{t "orders.or_new_client"}}</summary>
+      <details {{if .Errors}}open{{end}}><summary>{{t "orders.or_new_client"}}</summary>
         <div class="row" style="margin-top:.5rem">
           <label class="{{if .Err "client_first_name"}}has-error{{end}}"><span>{{t "clients.first_name"}} *</span><input name="client_first_name" value="{{.Val "client_first_name"}}">{{template "err" (.Err "client_first_name")}}</label>
           <label><span>{{t "clients.last_name"}}</span><input name="client_last_name" value="{{.Val "client_last_name"}}"></label>

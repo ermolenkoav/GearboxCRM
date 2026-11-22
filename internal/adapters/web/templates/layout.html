@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#1e88e5">
-<meta name="htmx-config" content='{"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"422","swap":true},{"code":"409","swap":true},{"code":"[45]..","swap":false,"error":true}],"historyCacheSize":0}'>
+<meta name="theme-color" content="#1565c0">
+<meta name="htmx-config" content='{"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"422","swap":true},{"code":"409","swap":true},{"code":"404","swap":true},{"code":"5..","swap":true,"error":true},{"code":"4..","swap":false,"error":true}],"historyCacheSize":0}'>
 <title>{{if .Title}}{{.Title}} · {{end}}GearboxCRM</title>
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="/static/icons/icon-32.png">
@@ -14,13 +14,13 @@
 <script src="/static/htmx.min.js?v=2.0.11" defer></script>
 <script src="/static/app.js?v={{.Version}}" defer></script>
 </head>
-<body hx-boost="true">
+<body hx-boost="true" data-err-network="{{t "err.network"}}" data-err-request="{{t "err.request_failed"}}">
 <header class="top">
+  <a class="skip sr-only" href="#main">{{t "nav.skip"}}</a>
   <a class="brand" href="/"><img src="/static/icons/icon-32.png" alt="" width="28" height="28"><span>GearboxCRM</span></a>
   {{if .User}}
-  <input type="checkbox" id="menu-toggle" class="menu-toggle" aria-label="{{t "nav.menu"}}">
-  <label for="menu-toggle" class="burger" aria-hidden="true"><span></span><span></span><span></span></label>
-  <nav class="nav">
+  <button type="button" class="burger" aria-controls="main-nav" aria-expanded="false" aria-label="{{t "nav.menu"}}"><span></span><span></span><span></span></button>
+  <nav class="nav" id="main-nav" aria-label="{{t "nav.menu"}}">
     <a href="/orders" {{if eq .Nav "orders"}}class="active"{{end}}>{{t "nav.orders"}}</a>
     <a href="/clients" {{if eq .Nav "clients"}}class="active"{{end}}>{{t "nav.clients"}}</a>
     <a href="/stock" {{if eq .Nav "stock"}}class="active"{{end}}>{{t "nav.stock"}}</a>
