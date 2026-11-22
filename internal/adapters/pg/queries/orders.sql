@@ -26,6 +26,28 @@ JOIN parts p ON p.id = i.part_id LEFT JOIN manufacturers m ON m.id = p.manufactu
 WHERE i.master_id = $1 AND l.order_id = $2 ORDER BY i.id;
 
 -- name: ListOrders :many
+-- Сначала страница заказов (фильтры, сортировка, общее число), потом суммы и работы — только для неё.
+WITH page AS (
+    SELECT o.id, count(*) OVER ()::int AS total
+    FROM orders o
+    WHERE o.master_id = @master_id
+      AND (cardinality(@statuses::text[]) = 0 OR o.status = ANY(@statuses::text[]))
+      AND (@client_id::bigint = 0 OR o.client_id = @client_id::bigint)
+      AND (@device_id::bigint = 0 OR o.device_id = @device_id::bigint)
+      AND (sqlc.narg(date_from)::date IS NULL OR o.received_on >= sqlc.narg(date_from)::date)
+      AND (sqlc.narg(date_to)::date IS NULL OR o.received_on <= sqlc.narg(date_to)::date)
+      -- поиск: номер, клиент (имя, фамилия, телефон) или модель привода; соединения — только при поиске
+      AND (@q::text = ''
+           OR (o.year || '-' || lpad(o.seq::text, 4, '0')) ILIKE '%' || @q::text || '%'
+           OR EXISTS (SELECT 1 FROM clients c WHERE c.master_id = o.master_id AND c.id = o.client_id
+                      AND (c.first_name || ' ' || c.last_name || ' ' || c.phone) ILIKE '%' || @q::text || '%')
+           OR EXISTS (SELECT 1 FROM devices d JOIN device_models dm ON dm.id = d.model_id
+                      JOIN manufacturers m ON m.id = dm.manufacturer_id
+                      WHERE d.master_id = o.master_id AND d.id = o.device_id
+                        AND (m.name || ' ' || dm.name) ILIKE '%' || @q::text || '%'))
+    ORDER BY o.received_on DESC, o.id DESC
+    LIMIT @lim::int OFFSET @off::int
+)
 SELECT o.id, o.year, o.seq, o.status, o.received_on, o.issued_on, o.client_id,
        (c.first_name || ' ' || c.last_name)::text AS client_name, o.device_id,
        (m.name || ' ' || dm.name || CASE WHEN d.label <> '' THEN ' · ' || d.label ELSE '' END)::text AS device_title,
@@ -36,21 +58,13 @@ SELECT o.id, o.year, o.seq, o.status, o.received_on, o.issued_on, o.client_id,
                  WHERE l.master_id = o.master_id AND l.order_id = o.id), 0)::bigint AS revenue,
        coalesce((SELECT sum(i.cost) FROM order_line_items i JOIN order_lines l ON l.master_id = i.master_id AND l.id = i.line_id
                  WHERE l.master_id = o.master_id AND l.order_id = o.id), 0)::bigint AS cost,
-       count(*) OVER ()::int AS total
-FROM orders o
+       page.total
+FROM page
+JOIN orders o ON o.id = page.id
 JOIN clients c ON c.master_id = o.master_id AND c.id = o.client_id
 JOIN devices d ON d.master_id = o.master_id AND d.id = o.device_id
 JOIN device_models dm ON dm.id = d.model_id JOIN manufacturers m ON m.id = dm.manufacturer_id
-WHERE o.master_id = @master_id
-  AND (cardinality(@statuses::text[]) = 0 OR o.status = ANY(@statuses::text[]))
-  AND (@client_id::bigint = 0 OR o.client_id = @client_id::bigint)
-  AND (@device_id::bigint = 0 OR o.device_id = @device_id::bigint)
-  AND (sqlc.narg(date_from)::date IS NULL OR o.received_on >= sqlc.narg(date_from)::date)
-  AND (sqlc.narg(date_to)::date IS NULL OR o.received_on <= sqlc.narg(date_to)::date)
-  AND (@q::text = '' OR (o.year || '-' || lpad(o.seq::text, 4, '0') || ' ' || c.first_name || ' ' || c.last_name || ' ' ||
-                         c.phone || ' ' || m.name || ' ' || dm.name) ILIKE '%' || @q::text || '%')
-ORDER BY o.received_on DESC, o.id DESC
-LIMIT @lim::int OFFSET @off::int;
+ORDER BY o.received_on DESC, o.id DESC;
 
 -- name: UpdateOrderInfo :execrows
 UPDATE orders SET complaint = $3, notes = $4, speed_before_mps = $5, speed_after_mps = $6, bb_mass_g = $7,

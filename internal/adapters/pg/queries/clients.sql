@@ -1,16 +1,21 @@
 -- name: ListClients :many
+-- Сначала страница (с общим числом), потом агрегаты — только для её строк.
+WITH page AS (
+    SELECT c.id, count(*) OVER ()::int AS total
+    FROM clients c
+    WHERE c.master_id = @master_id
+      AND (@q::text = '' OR (c.first_name || ' ' || c.last_name || ' ' || c.phone || ' ' || c.team) ILIKE '%' || @q::text || '%')
+    ORDER BY lower(c.first_name), lower(c.last_name), c.id
+    LIMIT @lim::int OFFSET @off::int
+)
 SELECT c.id, c.first_name, c.last_name, c.phone, c.team, c.info, c.created_at,
        (SELECT count(*) FROM devices d WHERE d.master_id = c.master_id AND d.client_id = c.id)::int AS devices,
        (SELECT count(*) FROM orders o WHERE o.master_id = c.master_id AND o.client_id = c.id)::int AS orders,
-       coalesce(lv.last_visit, '0001-01-01')::date AS last_visit, -- 0001-01-01 = не было визитов
-       count(*) OVER ()::int AS total
-FROM clients c
-LEFT JOIN LATERAL (SELECT max(o.received_on)::date AS last_visit FROM orders o
-                   WHERE o.master_id = c.master_id AND o.client_id = c.id) lv ON true
-WHERE c.master_id = @master_id
-  AND (@q::text = '' OR (c.first_name || ' ' || c.last_name || ' ' || c.phone || ' ' || c.team) ILIKE '%' || @q::text || '%')
-ORDER BY lower(c.first_name), lower(c.last_name), c.id
-LIMIT @lim::int OFFSET @off::int;
+       coalesce((SELECT max(o.received_on) FROM orders o WHERE o.master_id = c.master_id AND o.client_id = c.id),
+                '0001-01-01')::date AS last_visit, -- 0001-01-01 = не было визитов
+       page.total
+FROM page JOIN clients c ON c.id = page.id
+ORDER BY lower(c.first_name), lower(c.last_name), c.id;
 
 -- name: ClientByID :one
 SELECT id, first_name, last_name, phone, team, info, created_at FROM clients WHERE master_id = $1 AND id = $2;

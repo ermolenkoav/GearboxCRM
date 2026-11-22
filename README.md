@@ -27,6 +27,7 @@ make test                # unit-тесты (без БД)
 make test-integration    # все тесты на gearboxcrm_test (база очищается)
 make generate            # sqlc после правки internal/adapters/pg/queries или migrations
 make build-arm64         # бинарь для AWS t4g
+make db-explain          # объём ~5 лет в gearboxcrm_test + EXPLAIN ANALYZE основных запросов
 ```
 
 ## Как пользоваться

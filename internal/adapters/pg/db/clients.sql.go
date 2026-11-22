@@ -426,18 +426,22 @@ func (q *Queries) DevicesByClient(ctx context.Context, arg DevicesByClientParams
 }
 
 const listClients = `-- name: ListClients :many
+WITH page AS (
+    SELECT c.id, count(*) OVER ()::int AS total
+    FROM clients c
+    WHERE c.master_id = $1
+      AND ($2::text = '' OR (c.first_name || ' ' || c.last_name || ' ' || c.phone || ' ' || c.team) ILIKE '%' || $2::text || '%')
+    ORDER BY lower(c.first_name), lower(c.last_name), c.id
+    LIMIT $4::int OFFSET $3::int
+)
 SELECT c.id, c.first_name, c.last_name, c.phone, c.team, c.info, c.created_at,
        (SELECT count(*) FROM devices d WHERE d.master_id = c.master_id AND d.client_id = c.id)::int AS devices,
        (SELECT count(*) FROM orders o WHERE o.master_id = c.master_id AND o.client_id = c.id)::int AS orders,
-       coalesce(lv.last_visit, '0001-01-01')::date AS last_visit, -- 0001-01-01 = не было визитов
-       count(*) OVER ()::int AS total
-FROM clients c
-LEFT JOIN LATERAL (SELECT max(o.received_on)::date AS last_visit FROM orders o
-                   WHERE o.master_id = c.master_id AND o.client_id = c.id) lv ON true
-WHERE c.master_id = $1
-  AND ($2::text = '' OR (c.first_name || ' ' || c.last_name || ' ' || c.phone || ' ' || c.team) ILIKE '%' || $2::text || '%')
+       coalesce((SELECT max(o.received_on) FROM orders o WHERE o.master_id = c.master_id AND o.client_id = c.id),
+                '0001-01-01')::date AS last_visit, -- 0001-01-01 = не было визитов
+       page.total
+FROM page JOIN clients c ON c.id = page.id
 ORDER BY lower(c.first_name), lower(c.last_name), c.id
-LIMIT $4::int OFFSET $3::int
 `
 
 type ListClientsParams struct {
@@ -461,6 +465,7 @@ type ListClientsRow struct {
 	Total     int32
 }
 
+// Сначала страница (с общим числом), потом агрегаты — только для её строк.
 func (q *Queries) ListClients(ctx context.Context, arg ListClientsParams) ([]ListClientsRow, error) {
 	rows, err := q.db.Query(ctx, listClients,
 		arg.MasterID,

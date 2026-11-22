@@ -209,6 +209,27 @@ func (q *Queries) DeleteReplaces(ctx context.Context, arg DeleteReplacesParams) 
 }
 
 const listOrders = `-- name: ListOrders :many
+WITH page AS (
+    SELECT o.id, count(*) OVER ()::int AS total
+    FROM orders o
+    WHERE o.master_id = $1
+      AND (cardinality($2::text[]) = 0 OR o.status = ANY($2::text[]))
+      AND ($3::bigint = 0 OR o.client_id = $3::bigint)
+      AND ($4::bigint = 0 OR o.device_id = $4::bigint)
+      AND ($5::date IS NULL OR o.received_on >= $5::date)
+      AND ($6::date IS NULL OR o.received_on <= $6::date)
+      -- поиск: номер, клиент (имя, фамилия, телефон) или модель привода; соединения — только при поиске
+      AND ($7::text = ''
+           OR (o.year || '-' || lpad(o.seq::text, 4, '0')) ILIKE '%' || $7::text || '%'
+           OR EXISTS (SELECT 1 FROM clients c WHERE c.master_id = o.master_id AND c.id = o.client_id
+                      AND (c.first_name || ' ' || c.last_name || ' ' || c.phone) ILIKE '%' || $7::text || '%')
+           OR EXISTS (SELECT 1 FROM devices d JOIN device_models dm ON dm.id = d.model_id
+                      JOIN manufacturers m ON m.id = dm.manufacturer_id
+                      WHERE d.master_id = o.master_id AND d.id = o.device_id
+                        AND (m.name || ' ' || dm.name) ILIKE '%' || $7::text || '%'))
+    ORDER BY o.received_on DESC, o.id DESC
+    LIMIT $9::int OFFSET $8::int
+)
 SELECT o.id, o.year, o.seq, o.status, o.received_on, o.issued_on, o.client_id,
        (c.first_name || ' ' || c.last_name)::text AS client_name, o.device_id,
        (m.name || ' ' || dm.name || CASE WHEN d.label <> '' THEN ' · ' || d.label ELSE '' END)::text AS device_title,
@@ -219,21 +240,13 @@ SELECT o.id, o.year, o.seq, o.status, o.received_on, o.issued_on, o.client_id,
                  WHERE l.master_id = o.master_id AND l.order_id = o.id), 0)::bigint AS revenue,
        coalesce((SELECT sum(i.cost) FROM order_line_items i JOIN order_lines l ON l.master_id = i.master_id AND l.id = i.line_id
                  WHERE l.master_id = o.master_id AND l.order_id = o.id), 0)::bigint AS cost,
-       count(*) OVER ()::int AS total
-FROM orders o
+       page.total
+FROM page
+JOIN orders o ON o.id = page.id
 JOIN clients c ON c.master_id = o.master_id AND c.id = o.client_id
 JOIN devices d ON d.master_id = o.master_id AND d.id = o.device_id
 JOIN device_models dm ON dm.id = d.model_id JOIN manufacturers m ON m.id = dm.manufacturer_id
-WHERE o.master_id = $1
-  AND (cardinality($2::text[]) = 0 OR o.status = ANY($2::text[]))
-  AND ($3::bigint = 0 OR o.client_id = $3::bigint)
-  AND ($4::bigint = 0 OR o.device_id = $4::bigint)
-  AND ($5::date IS NULL OR o.received_on >= $5::date)
-  AND ($6::date IS NULL OR o.received_on <= $6::date)
-  AND ($7::text = '' OR (o.year || '-' || lpad(o.seq::text, 4, '0') || ' ' || c.first_name || ' ' || c.last_name || ' ' ||
-                         c.phone || ' ' || m.name || ' ' || dm.name) ILIKE '%' || $7::text || '%')
 ORDER BY o.received_on DESC, o.id DESC
-LIMIT $9::int OFFSET $8::int
 `
 
 type ListOrdersParams struct {
@@ -270,6 +283,7 @@ type ListOrdersRow struct {
 	Total               int32
 }
 
+// Сначала страница заказов (фильтры, сортировка, общее число), потом суммы и работы — только для неё.
 func (q *Queries) ListOrders(ctx context.Context, arg ListOrdersParams) ([]ListOrdersRow, error) {
 	rows, err := q.db.Query(ctx, listOrders,
 		arg.MasterID,

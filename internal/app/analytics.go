@@ -43,6 +43,12 @@ func (a *AnalyticsService) Finance(ctx context.Context, sc domain.Scope, year in
 	return rep, err
 }
 
+// Months: the 12 months of one year (without the previous-year comparison) — the home page.
+func (a *AnalyticsService) Months(ctx context.Context, sc domain.Scope, year int) ([]MonthFinance, error) {
+	months, _, err := a.finance(ctx, sc, year)
+	return months, err
+}
+
 func (a *AnalyticsService) finance(ctx context.Context, sc domain.Scope, year int) ([]MonthFinance, MonthFinance, error) {
 	from, to := yearRange(year)
 	rows, err := a.repo.MonthlyFinance(ctx, sc, from, to)

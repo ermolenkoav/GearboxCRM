@@ -215,6 +215,14 @@ func TestOrderFlowFIFOAndResource(t *testing.T) {
 	if rep.Months[2].Revenue != 290000 || rep.Total.Orders != 2 {
 		t.Fatalf("finance %+v", rep.Total)
 	}
+	// order search: by number, by client, by phone, by model; unrelated text finds nothing
+	for q, want := range map[string]int{"2026-0001": 1, "петров": 3, "+79160000002": 3, "R5S": 3, "Сидоров": 0} {
+		res, err := e.svc.Orders.List(e.ctx, sc, app.OrderFilter{Q: q}, app.Page{})
+		must(t, err)
+		if res.Total != want || len(res.Items) != want {
+			t.Fatalf("search %q: total %d items %d, want %d", q, res.Total, len(res.Items), want)
+		}
+	}
 	// client summary: o3 is cancelled → 2 visits (03-01, 06-01), interval 92 days, 1 device
 	cr, err := e.svc.Analytics.Clients(e.ctx, sc, 2026)
 	must(t, err)

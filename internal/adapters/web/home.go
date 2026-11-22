@@ -27,12 +27,12 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := s.clock.Now()
-	fin, err := s.svc.Analytics.Finance(ctx, sc, now.Year())
+	months, err := s.svc.Analytics.Months(ctx, sc, now.Year())
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	v := s.view(r, "home", homeData{Board: board, Open: domain.OpenStatuses, LowStock: low, Month: fin.Months[now.Month()-1]})
+	v := s.view(r, "home", homeData{Board: board, Open: domain.OpenStatuses, LowStock: low, Month: months[now.Month()-1]})
 	v.Title = s.T(r, "home.title")
 	s.render(w, r, http.StatusOK, "home", v)
 }

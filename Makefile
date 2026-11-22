@@ -5,7 +5,7 @@ DATABASES_DIR ?= ../DataBases
 TEST_DB ?= postgres://gearboxcrm:gearboxcrm@127.0.0.1:5434/gearboxcrm_test?sslmode=disable
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
-.PHONY: db run test test-integration lint generate build build-arm64 docker admin deploy restore-check
+.PHONY: db run test test-integration lint generate build build-arm64 docker admin deploy restore-check db-explain
 
 db:                 ## shared Postgres 19 + Prometheus (started if not running)
 	@$(MAKE) -C $(DATABASES_DIR) up
@@ -36,6 +36,10 @@ build-arm64:        ## binary for AWS t4g (Graviton)
 
 docker:
 	docker build --build-arg VERSION=$(VERSION) -t gearboxcrm:$(VERSION) .
+
+db-explain: db      ## seed ~5 years of data into gearboxcrm_test and EXPLAIN ANALYZE the main queries
+	@docker exec -i postgres psql -q -U gearboxcrm -d gearboxcrm_test -v ON_ERROR_STOP=1 < internal/adapters/pg/testdata/seed_volume.sql
+	GB_TEST_DATABASE_URL="$(TEST_DB)" go test -tags explain -count=1 -run TestExplain -v ./internal/adapters/pg/ | grep -vE '^(=== RUN|--- PASS|PASS|ok )'
 
 deploy:             ## build linux/arm64, upload to S3, install via SSM (needs AWS CLI + terraform state)
 	./deploy/scripts/deploy.sh

@@ -305,19 +305,24 @@ func (q *Queries) ModelCategoryReplacements(ctx context.Context, arg ModelCatego
 }
 
 const modelStats = `-- name: ModelStats :many
+WITH issued AS (
+    SELECT o.id, o.device_id, o.shots_since_last_visit, d.model_id
+    FROM orders o JOIN devices d ON d.master_id = o.master_id AND d.id = o.device_id
+    WHERE o.master_id = $1::bigint AND o.status = 'issued' AND o.issued_on >= $2::date AND o.issued_on < $3::date
+), repl AS (
+    SELECT i.model_id, count(*) AS n
+    FROM order_lines l JOIN issued i ON i.id = l.order_id
+    WHERE l.master_id = $1::bigint AND l.kind = 'component' GROUP BY i.model_id
+)
 SELECT dm.id, (m.name || ' ' || dm.name)::text AS model,
-       count(DISTINCT o.device_id)::int AS devices,
+       count(DISTINCT i.device_id)::int AS devices,
        count(*)::int AS repairs,
-       coalesce(avg(o.shots_since_last_visit), 0)::bigint AS avg_shots,
-       count(o.shots_since_last_visit)::int AS shot_reports,
-       (SELECT count(*) FROM order_lines l JOIN orders o2 ON o2.master_id = l.master_id AND o2.id = l.order_id
-        JOIN devices d2 ON d2.master_id = o2.master_id AND d2.id = o2.device_id
-        WHERE l.master_id = $1 AND l.kind = 'component' AND d2.model_id = dm.id AND o2.status = 'issued'
-          AND o2.issued_on >= $2::date AND o2.issued_on < $3::date)::int AS replacements
-FROM orders o
-JOIN devices d ON d.master_id = o.master_id AND d.id = o.device_id
-JOIN device_models dm ON dm.id = d.model_id JOIN manufacturers m ON m.id = dm.manufacturer_id
-WHERE o.master_id = $1 AND o.status = 'issued' AND o.issued_on >= $2::date AND o.issued_on < $3::date
+       coalesce(avg(i.shots_since_last_visit), 0)::bigint AS avg_shots,
+       count(i.shots_since_last_visit)::int AS shot_reports,
+       coalesce(max(r.n), 0)::int AS replacements
+FROM issued i
+JOIN device_models dm ON dm.id = i.model_id JOIN manufacturers m ON m.id = dm.manufacturer_id
+LEFT JOIN repl r ON r.model_id = i.model_id
 GROUP BY dm.id, m.name, dm.name ORDER BY repairs DESC
 `
 
