@@ -1,5 +1,6 @@
 {{define "content"}}
 {{template "catalog-tabs" .}}
+{{template "merge-form" (dict "V" . "Action" "/catalog/manufacturers/merge" "Hint" "catalog.merge_hint_manufacturers")}}
 <form method="post" action="/catalog/manufacturers" class="row card">
   <label class="{{if .Err "name"}}has-error{{end}}"><span>{{t "catalog.manufacturer"}}</span><input name="name" required>{{template "err" (.Err "name")}}</label>
   <button class="btn shrink">+ {{t "common.add"}}</button>

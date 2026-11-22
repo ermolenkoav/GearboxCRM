@@ -42,3 +42,22 @@ func TestSpeed(t *testing.T) {
 		t.Errorf("joules = %v", j)
 	}
 }
+
+func TestPartCanMergeInto(t *testing.T) {
+	a := Part{ID: 1, Kind: KindConsumable, Unit: UnitG}
+	if err := a.CanMergeInto(Part{ID: 2, Kind: KindConsumable, Unit: UnitG}); err != nil {
+		t.Fatal(err)
+	}
+	if a.CanMergeInto(a) == nil {
+		t.Error("self-merge must fail")
+	}
+	if a.CanMergeInto(Part{ID: 3, Kind: KindConsumable, Unit: UnitML}) == nil {
+		t.Error("g → ml must fail")
+	}
+	if a.CanMergeInto(Part{ID: 4, Kind: KindComponent, Unit: UnitG}) == nil {
+		t.Error("consumable → component must fail")
+	}
+	if !SameName(" G&G ", "g&g") {
+		t.Error("SameName")
+	}
+}

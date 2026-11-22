@@ -69,7 +69,11 @@ func usedKeys(t *testing.T) (plain, plural map[string]bool) {
 		plain[fmt.Sprintf("month.%d", m)] = true
 		plain[fmt.Sprintf("month_short.%d", m)] = true
 	}
-	delete(plain, "unit.") // prefix used with print
+	for k := range plain { // prefixes of dynamic keys ("unit."+u, "kind."+k): their families are listed above
+		if strings.HasSuffix(k, ".") {
+			delete(plain, k)
+		}
+	}
 	return plain, plural
 }
 

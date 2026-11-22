@@ -190,4 +190,3 @@ func (s *Server) forecastReport(w http.ResponseWriter, r *http.Request) {
 	d.Report = rep
 	s.showReport(w, r, "analytics/forecast", d)
 }
-

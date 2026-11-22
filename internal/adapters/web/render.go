@@ -310,5 +310,4 @@ func (s *Server) T(r *http.Request, key string, args ...any) string {
 	return s.tpl.bundle.T(localeFrom(r), key, args...)
 }
 
-
 func qtyText(loc i18n.Locale, q domain.Qty) string { return i18n.Number(loc, int64(q), 3, 0) }

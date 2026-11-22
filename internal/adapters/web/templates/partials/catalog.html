@@ -10,3 +10,19 @@
 {{end}}
 
 {{define "manufacturer-options"}}<option value="">—</option>{{range .List}}<option value="{{.ID}}" {{if eq .ID $.Selected}}selected{{end}}>{{.Name}}</option>{{end}}{{end}}
+
+{{define "merge-form"}}{{if .V.User.IsAdmin}}{{if .V.Data.Merge}}
+<details class="card" {{if .V.Errors}}{{if or (.V.Err "from") (.V.Err "into")}}open{{end}}{{end}}>
+  <summary>{{t "catalog.merge"}}</summary>
+  <form method="post" action="{{.Action}}" class="stack" style="margin-top:.6rem" data-confirm="{{t "catalog.merge_confirm"}}">
+    <p class="muted small">{{t "catalog.merge_hint"}}{{if .Hint}} {{t .Hint}}{{end}}</p>
+    <div class="row">
+      <label class="{{if .V.Err "from"}}has-error{{end}}"><span>{{t "catalog.merge_from"}}</span>
+        <select name="from" required><option value="">—</option>{{range .V.Data.Merge}}<option value="{{.ID}}" {{if eq (print .ID) ($.V.Val "from")}}selected{{end}}>{{.Title}}</option>{{end}}</select>{{template "err" (.V.Err "from")}}</label>
+      <label class="{{if .V.Err "into"}}has-error{{end}}"><span>{{t "catalog.merge_into"}}</span>
+        <select name="into" required><option value="">—</option>{{range .V.Data.Merge}}<option value="{{.ID}}" {{if eq (print .ID) ($.V.Val "into")}}selected{{end}}>{{.Title}}</option>{{end}}</select>{{template "err" (.V.Err "into")}}</label>
+      <button class="btn danger shrink">{{t "catalog.merge_submit"}}</button>
+    </div>
+  </form>
+</details>
+{{end}}{{end}}{{end}}

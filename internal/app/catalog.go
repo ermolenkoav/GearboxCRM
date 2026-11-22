@@ -9,9 +9,14 @@ import (
 )
 
 // CatalogService: shared dictionaries. Anyone adds; only admins edit and delete.
-type CatalogService struct{ repo CatalogRepo }
+type CatalogService struct {
+	repo CatalogRepo
+	tx   TxManager
+}
 
-func NewCatalogService(r CatalogRepo) *CatalogService { return &CatalogService{repo: r} }
+func NewCatalogService(r CatalogRepo, tx TxManager) *CatalogService {
+	return &CatalogService{repo: r, tx: tx}
+}
 
 func (c *CatalogService) Manufacturers(ctx context.Context, q string) ([]domain.Manufacturer, error) {
 	return c.repo.ListManufacturers(ctx, strings.TrimSpace(q))
@@ -156,4 +161,127 @@ func dupAs(err error, field string) error {
 		return domain.FieldErrors{field: "err.duplicate"}
 	}
 	return err
+}
+
+// ---- merging duplicates (admin) ----
+
+// MergeManufacturers moves models and parts of a duplicate manufacturer to the target;
+// a model or part whose name already exists at the target is merged into it.
+func (c *CatalogService) MergeManufacturers(ctx context.Context, actor domain.User, fromID, toID int64) error {
+	if err := requireAdmin(actor); err != nil {
+		return err
+	}
+	if fromID == toID {
+		return domain.FieldErrors{"into": "err.merge_same"}
+	}
+	return c.tx.Do(ctx, func(ctx context.Context) error {
+		targetModels, err := c.repo.ModelsByManufacturer(ctx, toID)
+		if err != nil {
+			return err
+		}
+		models, err := c.repo.ModelsByManufacturer(ctx, fromID)
+		if err != nil {
+			return err
+		}
+		for _, m := range models {
+			if dup, ok := findModel(targetModels, m.Name); ok {
+				if err := c.mergeModels(ctx, m.ID, dup.ID); err != nil {
+					return err
+				}
+			} else if err := c.repo.UpdateModel(ctx, m.ID, toID, m.Name); err != nil {
+				return err
+			}
+		}
+		targetParts, err := c.repo.PartsByManufacturer(ctx, toID)
+		if err != nil {
+			return err
+		}
+		parts, err := c.repo.PartsByManufacturer(ctx, fromID)
+		if err != nil {
+			return err
+		}
+		for _, p := range parts {
+			if dup, ok := findPart(targetParts, p.Name); ok {
+				if err := c.mergeParts(ctx, p, dup); err != nil {
+					return err
+				}
+				continue
+			}
+			p.ManufacturerID = &toID
+			if err := c.repo.UpdatePart(ctx, p); err != nil {
+				return err
+			}
+		}
+		return c.repo.DeleteManufacturer(ctx, fromID)
+	})
+}
+
+// MergeModels moves all devices (of every master) to the target model and deletes the duplicate.
+func (c *CatalogService) MergeModels(ctx context.Context, actor domain.User, fromID, toID int64) error {
+	if err := requireAdmin(actor); err != nil {
+		return err
+	}
+	if fromID == toID {
+		return domain.FieldErrors{"into": "err.merge_same"}
+	}
+	return c.tx.Do(ctx, func(ctx context.Context) error {
+		if _, err := c.repo.ModelByID(ctx, toID); err != nil {
+			return err
+		}
+		return c.mergeModels(ctx, fromID, toID)
+	})
+}
+
+func (c *CatalogService) mergeModels(ctx context.Context, fromID, toID int64) error {
+	if err := c.repo.MoveDevicesToModel(ctx, fromID, toID); err != nil {
+		return err
+	}
+	return c.repo.DeleteModel(ctx, fromID)
+}
+
+// MergeParts re-points stock, templates, orders and installations of every master to
+// the target part and deletes the duplicate. Kind and unit must match.
+func (c *CatalogService) MergeParts(ctx context.Context, actor domain.User, fromID, toID int64) error {
+	if err := requireAdmin(actor); err != nil {
+		return err
+	}
+	return c.tx.Do(ctx, func(ctx context.Context) error {
+		from, err := c.repo.PartByID(ctx, fromID)
+		if err != nil {
+			return err
+		}
+		to, err := c.repo.PartByID(ctx, toID)
+		if err != nil {
+			return err
+		}
+		return c.mergeParts(ctx, from, to)
+	})
+}
+
+func (c *CatalogService) mergeParts(ctx context.Context, from, to domain.Part) error {
+	if err := from.CanMergeInto(to); err != nil {
+		return err
+	}
+	if err := c.repo.MovePartRefs(ctx, from.ID, to.ID); err != nil {
+		return err
+	}
+	return c.repo.DeletePart(ctx, from.ID)
+}
+
+func findModel(ms []domain.DeviceModel, name string) (domain.DeviceModel, bool) {
+	for _, m := range ms {
+		if domain.SameName(m.Name, name) {
+			return m, true
+		}
+	}
+	return domain.DeviceModel{}, false
+}
+
+func findPart(ps []domain.Part, name string) (domain.Part, bool) {
+	for _, p := range ps {
+		if domain.SameName(p.Name, name) {
+			return p, true
+		}
+	}
+	return domain.Part{}, false
 }

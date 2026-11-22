@@ -1,5 +1,6 @@
 {{define "content"}}
 {{template "catalog-tabs" .}}
+{{template "merge-form" (dict "V" . "Action" "/catalog/models/merge" "Hint" "")}}
 <form method="post" action="/catalog/models" class="row card">
   <label class="{{if .Err "manufacturer_id"}}has-error{{end}}"><span>{{t "catalog.manufacturer"}}</span><select name="manufacturer_id" required>{{template "manufacturer-options" (dict "List" .Data.Manufacturers "Selected" 0)}}</select></label>
   <label class="{{if .Err "name"}}has-error{{end}}"><span>{{t "catalog.model_name"}}</span><input name="name" placeholder="TGM R5S ETU" required>{{template "err" (.Err "name")}}</label>

@@ -64,3 +64,47 @@ WHERE id = $1;
 
 -- name: DeletePart :execrows
 DELETE FROM parts WHERE id = $1;
+
+-- ---- merge duplicates (admin) ----
+
+-- name: ModelsByManufacturer :many
+SELECT dm.id, dm.manufacturer_id, m.name AS manufacturer_name, dm.name
+FROM device_models dm JOIN manufacturers m ON m.id = dm.manufacturer_id WHERE dm.manufacturer_id = $1 ORDER BY dm.id;
+
+-- name: PartsByManufacturer :many
+SELECT p.id, p.manufacturer_id, coalesce(m.name, '')::text AS manufacturer_name, p.name, p.kind,
+       p.category_code, p.unit, p.comment
+FROM parts p LEFT JOIN manufacturers m ON m.id = p.manufacturer_id WHERE p.manufacturer_id = $1 ORDER BY p.id;
+
+-- name: MoveDevicesToModel :exec
+UPDATE devices SET model_id = @to_id WHERE model_id = @from_id;
+
+-- Карточка цели появляется у мастеров, у которых была только карточка источника (цена и минимум — источника).
+-- name: MergeStockItems :exec
+INSERT INTO stock_items (master_id, part_id, sale_price, min_qty)
+SELECT s.master_id, @to_id::bigint, s.sale_price, s.min_qty FROM stock_items s WHERE s.part_id = @from_id::bigint
+ON CONFLICT (master_id, part_id) DO NOTHING;
+
+-- name: MoveLotsToPart :exec
+UPDATE stock_lots SET part_id = @to_id WHERE part_id = @from_id;
+
+-- name: DeleteStockItemsOfPart :exec
+DELETE FROM stock_items WHERE part_id = $1;
+
+-- В шаблоне с обеими запчастями количества складываются.
+-- name: MergeTemplateItems :exec
+INSERT INTO service_template_items (master_id, template_id, part_id, qty)
+SELECT t.master_id, t.template_id, @to_id::bigint, t.qty FROM service_template_items t WHERE t.part_id = @from_id::bigint
+ON CONFLICT (template_id, part_id) DO UPDATE SET qty = service_template_items.qty + excluded.qty;
+
+-- name: DeleteTemplateItemsOfPart :exec
+DELETE FROM service_template_items WHERE part_id = $1;
+
+-- name: MoveOrderLinesToPart :exec
+UPDATE order_lines SET part_id = @to_id::bigint WHERE part_id = @from_id::bigint;
+
+-- name: MoveOrderItemsToPart :exec
+UPDATE order_line_items SET part_id = @to_id WHERE part_id = @from_id;
+
+-- name: MoveInstallationsToPart :exec
+UPDATE installations SET part_id = @to_id WHERE part_id = @from_id;

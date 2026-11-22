@@ -45,7 +45,7 @@ func New(d *pg.DB, o Options) *Services {
 	inv := app.NewInventoryService(stock, catalog, d, o.Clock)
 	return &Services{
 		Auth:      app.NewAuthService(users, users, o.Hasher, o.Clock, o.Auth),
-		Catalog:   app.NewCatalogService(catalog),
+		Catalog:   app.NewCatalogService(catalog, d),
 		Clients:   clientSvc,
 		Inventory: inv,
 		Templates: app.NewTemplateService(stock, stock),

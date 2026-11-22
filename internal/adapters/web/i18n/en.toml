@@ -241,6 +241,14 @@ active = "Active (available in orders)"
 add_row = "Consumable"
 
 [catalog]
+merge = "Merge duplicates"
+merge_from = "Duplicate (will be deleted)"
+merge_into = "Main record"
+merge_submit = "Merge"
+merge_confirm = "Merge the duplicate into the main record? The duplicate will be deleted; this cannot be undone."
+merge_hint = "References of all masters move to the main record, the duplicate is deleted."
+merge_hint_parts = "Parts of the same kind and unit only: stock lots, service templates, order lines and installations move to the main part."
+merge_hint_manufacturers = "Models and parts move to the main manufacturer; ones with the same name are merged."
 title = "Catalog"
 parts = "Parts"
 models = "Device models"
@@ -364,6 +372,8 @@ observations_n.other = "%d observations"
 12 = "Dec"
 
 [err]
+merge_same = "Choose two different records"
+merge_incompatible = "Only parts of the same kind and unit can be merged"
 required = "Required"
 number = "Enter a number"
 positive = "Must be greater than zero"
@@ -391,6 +401,7 @@ insufficient_detail = "Not enough “%s” in stock. Available: %s"
 internal = "Internal error"
 
 [flash]
+merged = "Duplicate merged into the main record"
 saved = "Saved"
 deleted = "Deleted"
 check_form = "Please check the form"

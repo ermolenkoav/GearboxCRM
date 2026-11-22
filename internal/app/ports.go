@@ -111,6 +111,12 @@ type CatalogRepo interface {
 	CreatePart(ctx context.Context, p domain.Part) (domain.Part, error)
 	UpdatePart(ctx context.Context, p domain.Part) error
 	DeletePart(ctx context.Context, id int64) error
+
+	// merging duplicates
+	ModelsByManufacturer(ctx context.Context, manufacturerID int64) ([]domain.DeviceModel, error)
+	PartsByManufacturer(ctx context.Context, manufacturerID int64) ([]domain.Part, error)
+	MoveDevicesToModel(ctx context.Context, fromID, toID int64) error
+	MovePartRefs(ctx context.Context, fromID, toID int64) error
 }
 
 type PartFilter struct {

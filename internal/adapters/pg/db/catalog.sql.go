@@ -100,6 +100,24 @@ func (q *Queries) DeletePart(ctx context.Context, id int64) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
+const deleteStockItemsOfPart = `-- name: DeleteStockItemsOfPart :exec
+DELETE FROM stock_items WHERE part_id = $1
+`
+
+func (q *Queries) DeleteStockItemsOfPart(ctx context.Context, partID int64) error {
+	_, err := q.db.Exec(ctx, deleteStockItemsOfPart, partID)
+	return err
+}
+
+const deleteTemplateItemsOfPart = `-- name: DeleteTemplateItemsOfPart :exec
+DELETE FROM service_template_items WHERE part_id = $1
+`
+
+func (q *Queries) DeleteTemplateItemsOfPart(ctx context.Context, partID int64) error {
+	_, err := q.db.Exec(ctx, deleteTemplateItemsOfPart, partID)
+	return err
+}
+
 const listCategories = `-- name: ListCategories :many
 SELECT code, name_ru, name_en FROM part_categories ORDER BY sort, code
 `
@@ -264,6 +282,40 @@ func (q *Queries) ListParts(ctx context.Context, arg ListPartsParams) ([]ListPar
 	return items, nil
 }
 
+const mergeStockItems = `-- name: MergeStockItems :exec
+INSERT INTO stock_items (master_id, part_id, sale_price, min_qty)
+SELECT s.master_id, $1::bigint, s.sale_price, s.min_qty FROM stock_items s WHERE s.part_id = $2::bigint
+ON CONFLICT (master_id, part_id) DO NOTHING
+`
+
+type MergeStockItemsParams struct {
+	ToID   int64
+	FromID int64
+}
+
+// Карточка цели появляется у мастеров, у которых была только карточка источника (цена и минимум — источника).
+func (q *Queries) MergeStockItems(ctx context.Context, arg MergeStockItemsParams) error {
+	_, err := q.db.Exec(ctx, mergeStockItems, arg.ToID, arg.FromID)
+	return err
+}
+
+const mergeTemplateItems = `-- name: MergeTemplateItems :exec
+INSERT INTO service_template_items (master_id, template_id, part_id, qty)
+SELECT t.master_id, t.template_id, $1::bigint, t.qty FROM service_template_items t WHERE t.part_id = $2::bigint
+ON CONFLICT (template_id, part_id) DO UPDATE SET qty = service_template_items.qty + excluded.qty
+`
+
+type MergeTemplateItemsParams struct {
+	ToID   int64
+	FromID int64
+}
+
+// В шаблоне с обеими запчастями количества складываются.
+func (q *Queries) MergeTemplateItems(ctx context.Context, arg MergeTemplateItemsParams) error {
+	_, err := q.db.Exec(ctx, mergeTemplateItems, arg.ToID, arg.FromID)
+	return err
+}
+
 const modelByID = `-- name: ModelByID :one
 SELECT dm.id, dm.manufacturer_id, m.name AS manufacturer_name, dm.name
 FROM device_models dm JOIN manufacturers m ON m.id = dm.manufacturer_id WHERE dm.id = $1
@@ -286,6 +338,115 @@ func (q *Queries) ModelByID(ctx context.Context, id int64) (ModelByIDRow, error)
 		&i.Name,
 	)
 	return i, err
+}
+
+const modelsByManufacturer = `-- name: ModelsByManufacturer :many
+
+SELECT dm.id, dm.manufacturer_id, m.name AS manufacturer_name, dm.name
+FROM device_models dm JOIN manufacturers m ON m.id = dm.manufacturer_id WHERE dm.manufacturer_id = $1 ORDER BY dm.id
+`
+
+type ModelsByManufacturerRow struct {
+	ID               int64
+	ManufacturerID   int64
+	ManufacturerName string
+	Name             string
+}
+
+// ---- merge duplicates (admin) ----
+func (q *Queries) ModelsByManufacturer(ctx context.Context, manufacturerID int64) ([]ModelsByManufacturerRow, error) {
+	rows, err := q.db.Query(ctx, modelsByManufacturer, manufacturerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ModelsByManufacturerRow{}
+	for rows.Next() {
+		var i ModelsByManufacturerRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ManufacturerID,
+			&i.ManufacturerName,
+			&i.Name,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const moveDevicesToModel = `-- name: MoveDevicesToModel :exec
+UPDATE devices SET model_id = $1 WHERE model_id = $2
+`
+
+type MoveDevicesToModelParams struct {
+	ToID   int64
+	FromID int64
+}
+
+func (q *Queries) MoveDevicesToModel(ctx context.Context, arg MoveDevicesToModelParams) error {
+	_, err := q.db.Exec(ctx, moveDevicesToModel, arg.ToID, arg.FromID)
+	return err
+}
+
+const moveInstallationsToPart = `-- name: MoveInstallationsToPart :exec
+UPDATE installations SET part_id = $1 WHERE part_id = $2
+`
+
+type MoveInstallationsToPartParams struct {
+	ToID   int64
+	FromID int64
+}
+
+func (q *Queries) MoveInstallationsToPart(ctx context.Context, arg MoveInstallationsToPartParams) error {
+	_, err := q.db.Exec(ctx, moveInstallationsToPart, arg.ToID, arg.FromID)
+	return err
+}
+
+const moveLotsToPart = `-- name: MoveLotsToPart :exec
+UPDATE stock_lots SET part_id = $1 WHERE part_id = $2
+`
+
+type MoveLotsToPartParams struct {
+	ToID   int64
+	FromID int64
+}
+
+func (q *Queries) MoveLotsToPart(ctx context.Context, arg MoveLotsToPartParams) error {
+	_, err := q.db.Exec(ctx, moveLotsToPart, arg.ToID, arg.FromID)
+	return err
+}
+
+const moveOrderItemsToPart = `-- name: MoveOrderItemsToPart :exec
+UPDATE order_line_items SET part_id = $1 WHERE part_id = $2
+`
+
+type MoveOrderItemsToPartParams struct {
+	ToID   int64
+	FromID int64
+}
+
+func (q *Queries) MoveOrderItemsToPart(ctx context.Context, arg MoveOrderItemsToPartParams) error {
+	_, err := q.db.Exec(ctx, moveOrderItemsToPart, arg.ToID, arg.FromID)
+	return err
+}
+
+const moveOrderLinesToPart = `-- name: MoveOrderLinesToPart :exec
+UPDATE order_lines SET part_id = $1::bigint WHERE part_id = $2::bigint
+`
+
+type MoveOrderLinesToPartParams struct {
+	ToID   int64
+	FromID int64
+}
+
+func (q *Queries) MoveOrderLinesToPart(ctx context.Context, arg MoveOrderLinesToPartParams) error {
+	_, err := q.db.Exec(ctx, moveOrderLinesToPart, arg.ToID, arg.FromID)
+	return err
 }
 
 const partByID = `-- name: PartByID :one
@@ -319,6 +480,52 @@ func (q *Queries) PartByID(ctx context.Context, id int64) (PartByIDRow, error) {
 		&i.Comment,
 	)
 	return i, err
+}
+
+const partsByManufacturer = `-- name: PartsByManufacturer :many
+SELECT p.id, p.manufacturer_id, coalesce(m.name, '')::text AS manufacturer_name, p.name, p.kind,
+       p.category_code, p.unit, p.comment
+FROM parts p LEFT JOIN manufacturers m ON m.id = p.manufacturer_id WHERE p.manufacturer_id = $1 ORDER BY p.id
+`
+
+type PartsByManufacturerRow struct {
+	ID               int64
+	ManufacturerID   *int64
+	ManufacturerName string
+	Name             string
+	Kind             string
+	CategoryCode     *string
+	Unit             string
+	Comment          string
+}
+
+func (q *Queries) PartsByManufacturer(ctx context.Context, manufacturerID *int64) ([]PartsByManufacturerRow, error) {
+	rows, err := q.db.Query(ctx, partsByManufacturer, manufacturerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PartsByManufacturerRow{}
+	for rows.Next() {
+		var i PartsByManufacturerRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ManufacturerID,
+			&i.ManufacturerName,
+			&i.Name,
+			&i.Kind,
+			&i.CategoryCode,
+			&i.Unit,
+			&i.Comment,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const renameManufacturer = `-- name: RenameManufacturer :execrows

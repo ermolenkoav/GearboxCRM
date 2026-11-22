@@ -13,6 +13,9 @@ func (s *Server) catalogRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /catalog/parts", requireAuth(s.parts))
 	mux.HandleFunc("GET /catalog/parts/new", requireAuth(s.partNew))
 	mux.HandleFunc("POST /catalog/parts", requireAuth(s.partCreate))
+	mux.HandleFunc("POST /catalog/parts/merge", requireAdmin(s.partsMerge))
+	mux.HandleFunc("POST /catalog/models/merge", requireAdmin(s.modelsMerge))
+	mux.HandleFunc("POST /catalog/manufacturers/merge", requireAdmin(s.manufacturersMerge))
 	mux.HandleFunc("GET /catalog/parts/{id}/edit", requireAdmin(s.partEdit))
 	mux.HandleFunc("POST /catalog/parts/{id}", requireAdmin(s.partUpdate))
 	mux.HandleFunc("POST /catalog/parts/{id}/delete", requireAdmin(s.partDelete))
@@ -37,6 +40,12 @@ type catalogData struct {
 	CatMap        map[string]domain.PartCategory
 	Part          domain.Part
 	Units         []domain.Unit
+	Merge         []mergeOption // admin: candidates for the "merge duplicates" form
+}
+
+type mergeOption struct {
+	ID    int64
+	Title string
 }
 
 func (s *Server) catalogView(w http.ResponseWriter, r *http.Request, tab string) (catalogData, bool) {
@@ -81,6 +90,9 @@ func (s *Server) parts(w http.ResponseWriter, r *http.Request) {
 	var err error
 	if d.Parts, err = s.svc.Catalog.Parts(r.Context(), app.PartFilter{Q: q.Get("q"), Kind: domain.PartKind(q.Get("kind")), Category: q.Get("category")}); err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	if !s.fillMerge(w, r, &d) {
 		return
 	}
 	s.renderCatalog(w, r, http.StatusOK, "catalog/parts", d, nil)
@@ -185,21 +197,35 @@ func (s *Server) models(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if !s.fillMerge(w, r, &d) {
+		return
+	}
 	s.renderCatalog(w, r, http.StatusOK, "catalog/models", d, nil)
 }
 
 func (s *Server) catalogError(w http.ResponseWriter, r *http.Request, tab string, fe domain.FieldErrors) {
 	switch tab {
+	case "parts":
+		d, ok := s.catalogView(w, r, tab)
+		if !ok {
+			return
+		}
+		d.Parts, _ = s.svc.Catalog.Parts(r.Context(), app.PartFilter{})
+		if s.fillMerge(w, r, &d) {
+			s.renderCatalog(w, r, http.StatusUnprocessableEntity, "catalog/parts", d, fe)
+		}
 	case "models":
 		d, ok := s.catalogView(w, r, tab)
 		if !ok {
 			return
 		}
 		d.Models, _ = s.svc.Catalog.Models(r.Context(), "")
-		s.renderCatalog(w, r, http.StatusUnprocessableEntity, "catalog/models", d, fe)
+		if s.fillMerge(w, r, &d) {
+			s.renderCatalog(w, r, http.StatusUnprocessableEntity, "catalog/models", d, fe)
+		}
 	case "manufacturers":
 		d, ok := s.catalogView(w, r, tab)
-		if !ok {
+		if !ok || !s.fillMerge(w, r, &d) {
 			return
 		}
 		s.renderCatalog(w, r, http.StatusUnprocessableEntity, "catalog/manufacturers", d, fe)
@@ -244,7 +270,7 @@ func (s *Server) modelDelete(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) manufacturers(w http.ResponseWriter, r *http.Request) {
 	d, ok := s.catalogView(w, r, "manufacturers")
-	if !ok {
+	if !ok || !s.fillMerge(w, r, &d) {
 		return
 	}
 	s.renderCatalog(w, r, http.StatusOK, "catalog/manufacturers", d, nil)
@@ -280,4 +306,85 @@ func (s *Server) categorySave(w http.ResponseWriter, r *http.Request) {
 	actor, _ := userFrom(r)
 	err := s.svc.Catalog.SaveCategory(r.Context(), actor, domain.PartCategory{Code: f.str("code"), NameRU: f.str("name_ru"), NameEN: f.str("name_en")})
 	s.done(w, r, err, "categories", "/catalog/categories")
+}
+
+// ---- merging duplicates (admin) ----
+
+// fillMerge loads the full list of the tab's records for the merge form (admins only).
+func (s *Server) fillMerge(w http.ResponseWriter, r *http.Request, d *catalogData) bool {
+	if u, _ := userFrom(r); !u.IsAdmin() {
+		return true
+	}
+	ctx := r.Context()
+	switch d.Tab {
+	case "parts":
+		parts, err := s.svc.Catalog.Parts(ctx, app.PartFilter{Limit: 5000})
+		if err != nil {
+			s.fail(w, r, err)
+			return false
+		}
+		for _, p := range parts {
+			d.Merge = append(d.Merge, mergeOption{ID: p.ID, Title: p.Title() + " · " + s.T(r, "kind."+string(p.Kind)) + ", " + s.T(r, "unit."+string(p.Unit))})
+		}
+	case "models":
+		models, err := s.svc.Catalog.Models(ctx, "")
+		if err != nil {
+			s.fail(w, r, err)
+			return false
+		}
+		for _, m := range models {
+			d.Merge = append(d.Merge, mergeOption{ID: m.ID, Title: m.Title()})
+		}
+	case "manufacturers":
+		for _, m := range d.Manufacturers {
+			d.Merge = append(d.Merge, mergeOption{ID: m.ID, Title: m.Name})
+		}
+	}
+	return true
+}
+
+func (s *Server) merge(w http.ResponseWriter, r *http.Request, tab string,
+	do func(actor domain.User, from, into int64) error) {
+	f := parseForm(r)
+	actor, _ := userFrom(r)
+	from, into := f.id("from"), f.id("into")
+	err := domain.FieldErrors{}
+	if from == 0 {
+		err.Add("from", "err.required")
+	}
+	if into == 0 {
+		err.Add("into", "err.required")
+	}
+	if err.Err() != nil {
+		s.catalogError(w, r, tab, err)
+		return
+	}
+	if e := do(actor, from, into); e != nil {
+		if fe, ok := isFieldErr(e); ok {
+			s.catalogError(w, r, tab, fe)
+			return
+		}
+		s.fail(w, r, e)
+		return
+	}
+	setFlash(w, "flash.merged")
+	redirect(w, r, "/catalog/"+tab)
+}
+
+func (s *Server) partsMerge(w http.ResponseWriter, r *http.Request) {
+	s.merge(w, r, "parts", func(a domain.User, from, into int64) error {
+		return s.svc.Catalog.MergeParts(r.Context(), a, from, into)
+	})
+}
+
+func (s *Server) modelsMerge(w http.ResponseWriter, r *http.Request) {
+	s.merge(w, r, "models", func(a domain.User, from, into int64) error {
+		return s.svc.Catalog.MergeModels(r.Context(), a, from, into)
+	})
+}
+
+func (s *Server) manufacturersMerge(w http.ResponseWriter, r *http.Request) {
+	s.merge(w, r, "manufacturers", func(a domain.User, from, into int64) error {
+		return s.svc.Catalog.MergeManufacturers(r.Context(), a, from, into)
+	})
 }

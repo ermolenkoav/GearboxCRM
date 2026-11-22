@@ -1,5 +1,6 @@
 {{define "content"}}
 {{template "catalog-tabs" .}}
+{{template "merge-form" (dict "V" . "Action" "/catalog/parts/merge" "Hint" "catalog.merge_hint_parts")}}
 <div class="row" style="margin-bottom:.8rem">
   <form class="row" hx-get="/catalog/parts" hx-target="#catalog-rows" hx-trigger="input changed delay:300ms from:input[name=q], change" hx-push-url="true">
     <label><span>{{t "common.search"}}</span><input type="search" name="q" value="{{.Query.Get "q"}}"></label>

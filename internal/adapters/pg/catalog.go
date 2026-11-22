@@ -122,3 +122,64 @@ func (r Catalog) UpdatePart(ctx context.Context, p domain.Part) error {
 func (r Catalog) DeletePart(ctx context.Context, id int64) error {
 	return rows(r.q(ctx).DeletePart(ctx, id))
 }
+
+// ---- merge duplicates ----
+
+func (r Catalog) ModelsByManufacturer(ctx context.Context, manufacturerID int64) ([]domain.DeviceModel, error) {
+	rs, err := r.q(ctx).ModelsByManufacturer(ctx, manufacturerID)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	out := make([]domain.DeviceModel, len(rs))
+	for i, m := range rs {
+		out[i] = domain.DeviceModel{ID: m.ID, ManufacturerID: m.ManufacturerID, ManufacturerName: m.ManufacturerName, Name: m.Name}
+	}
+	return out, nil
+}
+
+func (r Catalog) PartsByManufacturer(ctx context.Context, manufacturerID int64) ([]domain.Part, error) {
+	rs, err := r.q(ctx).PartsByManufacturer(ctx, &manufacturerID)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	out := make([]domain.Part, len(rs))
+	for i, p := range rs {
+		out[i] = part(p.ID, p.ManufacturerID, p.ManufacturerName, p.Name, p.Kind, p.CategoryCode, p.Unit, p.Comment)
+	}
+	return out, nil
+}
+
+func (r Catalog) MoveDevicesToModel(ctx context.Context, fromID, toID int64) error {
+	return mapErr(r.q(ctx).MoveDevicesToModel(ctx, db.MoveDevicesToModelParams{FromID: fromID, ToID: toID}))
+}
+
+// MovePartRefs re-points every reference of all masters from one part to another:
+// stock cards and lots, template items (quantities summed), order lines and items,
+// installations. The caller deletes the source part afterwards (same transaction).
+func (r Catalog) MovePartRefs(ctx context.Context, fromID, toID int64) error {
+	q := r.q(ctx)
+	steps := []func() error{
+		func() error { return q.MergeStockItems(ctx, db.MergeStockItemsParams{FromID: fromID, ToID: toID}) },
+		func() error { return q.MoveLotsToPart(ctx, db.MoveLotsToPartParams{FromID: fromID, ToID: toID}) },
+		func() error { return q.DeleteStockItemsOfPart(ctx, fromID) },
+		func() error {
+			return q.MergeTemplateItems(ctx, db.MergeTemplateItemsParams{FromID: fromID, ToID: toID})
+		},
+		func() error { return q.DeleteTemplateItemsOfPart(ctx, fromID) },
+		func() error {
+			return q.MoveOrderLinesToPart(ctx, db.MoveOrderLinesToPartParams{FromID: fromID, ToID: toID})
+		},
+		func() error {
+			return q.MoveOrderItemsToPart(ctx, db.MoveOrderItemsToPartParams{FromID: fromID, ToID: toID})
+		},
+		func() error {
+			return q.MoveInstallationsToPart(ctx, db.MoveInstallationsToPartParams{FromID: fromID, ToID: toID})
+		},
+	}
+	for _, step := range steps {
+		if err := step(); err != nil {
+			return mapErr(err)
+		}
+	}
+	return nil
+}

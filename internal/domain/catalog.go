@@ -74,3 +74,18 @@ func (p Part) Validate() error {
 	}
 	return fe.Err()
 }
+
+// CanMergeInto reports whether a duplicate part may be merged into target: the same
+// kind and unit, otherwise stock quantities and installations would lose meaning.
+func (p Part) CanMergeInto(target Part) error {
+	if p.ID == target.ID {
+		return FieldErrors{"into": "err.merge_same"}
+	}
+	if p.Kind != target.Kind || p.Unit != target.Unit {
+		return FieldErrors{"into": "err.merge_incompatible"}
+	}
+	return nil
+}
+
+// SameName compares catalog names the way unique indexes do (case-insensitive, trimmed).
+func SameName(a, b string) bool { return strings.EqualFold(strings.TrimSpace(a), strings.TrimSpace(b)) }
