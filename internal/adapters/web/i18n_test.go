@@ -153,3 +153,21 @@ func TestPlural(t *testing.T) {
 		t.Errorf("money en %q", got)
 	}
 }
+
+func TestTranslateErrors(t *testing.T) {
+	strict, err := i18n.Load(assets, "i18n", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := translateErrors(strict, i18n.EN, domain.FieldErrors{
+		"a": "err.required",               // key → translated
+		"b": literal("Grease: two units"), // already translated → as is
+		"c": "err.no_such_key",            // missing → strict marker stays visible
+	})
+	if got["a"] != "Required" || got["b"] != "Grease: two units" || got["c"] != "⟦err.no_such_key⟧" {
+		t.Fatalf("%q", got)
+	}
+	if translateErrors(strict, i18n.EN, nil) != nil {
+		t.Fatal("nil in, nil out")
+	}
+}

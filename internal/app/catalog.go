@@ -53,6 +53,11 @@ func (c *CatalogService) Models(ctx context.Context, q string) ([]domain.DeviceM
 	return c.repo.ListModels(ctx, strings.TrimSpace(q), 200)
 }
 
+// AllParts returns every part (merge form).
+func (c *CatalogService) AllParts(ctx context.Context) ([]domain.Part, error) {
+	return c.repo.ListParts(ctx, PartFilter{Limit: 1000000})
+}
+
 // AllModels returns every model (merge form, pickers that must not miss any).
 func (c *CatalogService) AllModels(ctx context.Context) ([]domain.DeviceModel, error) {
 	return c.repo.ListModels(ctx, "", 100000)
@@ -169,6 +174,12 @@ func dupAs(err error, field string) error {
 }
 
 // ---- merging duplicates (admin) ----
+//
+// Every merge runs in one transaction and first locks the rows it merges (FOR UPDATE,
+// id order). Concurrent writes that reference them (a receipt, an order line, a new
+// part of the target manufacturer) take KEY SHARE on the same rows and wait, so the
+// merge sees a stable set of references. A unique/FK conflict that still happens is
+// reported as "the catalog changed, retry" instead of a generic error.
 
 // MergeManufacturers moves models and parts of a duplicate manufacturer to the target;
 // a model or part whose name already exists at the target is merged into it.
@@ -179,32 +190,14 @@ func (c *CatalogService) MergeManufacturers(ctx context.Context, actor domain.Us
 	if fromID == toID {
 		return domain.FieldErrors{"into": "err.merge_same"}
 	}
-	return c.tx.Do(ctx, func(ctx context.Context) error {
+	return retryable(c.tx.Do(ctx, func(ctx context.Context) error {
+		if err := c.repo.LockManufacturers(ctx, fromID, toID); err != nil {
+			return err
+		}
 		if _, err := c.repo.ManufacturerByID(ctx, toID); err != nil {
 			return err
 		}
 		if _, err := c.repo.ManufacturerByID(ctx, fromID); err != nil {
-			return err
-		}
-		targetModels, err := c.repo.ModelsByManufacturer(ctx, toID)
-		if err != nil {
-			return err
-		}
-		models, err := c.repo.ModelsByManufacturer(ctx, fromID)
-		if err != nil {
-			return err
-		}
-		for _, m := range models {
-			if dup, ok := findModel(targetModels, m.Name); ok {
-				if err := c.mergeModels(ctx, m.ID, dup.ID); err != nil {
-					return err
-				}
-			} else if err := c.repo.UpdateModel(ctx, m.ID, toID, m.Name); err != nil {
-				return err
-			}
-		}
-		targetParts, err := c.repo.PartsByManufacturer(ctx, toID)
-		if err != nil {
 			return err
 		}
 		parts, err := c.repo.PartsByManufacturer(ctx, fromID)
@@ -212,14 +205,38 @@ func (c *CatalogService) MergeManufacturers(ctx context.Context, actor domain.Us
 			return err
 		}
 		// Check every same-name pair first and name the offending part.
+		twins := map[int64]domain.Part{}
 		for _, p := range parts {
-			if dup, ok := findPart(targetParts, p.Name); ok && p.CanMergeInto(dup) != nil {
+			twin, err := c.repo.PartNamed(ctx, toID, p.Name)
+			if errors.Is(err, domain.ErrNotFound) {
+				continue
+			} else if err != nil {
+				return err
+			}
+			if p.CanMergeInto(twin) != nil {
 				return &domain.MergeConflictError{PartName: p.Name}
+			}
+			twins[p.ID] = twin
+		}
+		models, err := c.repo.ModelsByManufacturer(ctx, fromID)
+		if err != nil {
+			return err
+		}
+		for _, m := range models {
+			twin, err := c.repo.ModelNamed(ctx, toID, m.Name)
+			switch {
+			case err == nil:
+				err = c.mergeModels(ctx, m.ID, twin.ID)
+			case errors.Is(err, domain.ErrNotFound):
+				err = c.repo.UpdateModel(ctx, m.ID, toID, m.Name)
+			}
+			if err != nil {
+				return err
 			}
 		}
 		for _, p := range parts {
-			if dup, ok := findPart(targetParts, p.Name); ok {
-				if err := c.mergeParts(ctx, p, dup); err != nil {
+			if twin, ok := twins[p.ID]; ok {
+				if err := c.mergeParts(ctx, p, twin); err != nil {
 					return err
 				}
 				continue
@@ -230,7 +247,7 @@ func (c *CatalogService) MergeManufacturers(ctx context.Context, actor domain.Us
 			}
 		}
 		return c.repo.DeleteManufacturer(ctx, fromID)
-	})
+	}))
 }
 
 // MergeModels moves all devices (of every master) to the target model and deletes the duplicate.
@@ -241,15 +258,21 @@ func (c *CatalogService) MergeModels(ctx context.Context, actor domain.User, fro
 	if fromID == toID {
 		return domain.FieldErrors{"into": "err.merge_same"}
 	}
-	return c.tx.Do(ctx, func(ctx context.Context) error {
+	return retryable(c.tx.Do(ctx, func(ctx context.Context) error {
 		if _, err := c.repo.ModelByID(ctx, toID); err != nil {
 			return err
 		}
+		if _, err := c.repo.ModelByID(ctx, fromID); err != nil {
+			return err
+		}
 		return c.mergeModels(ctx, fromID, toID)
-	})
+	}))
 }
 
 func (c *CatalogService) mergeModels(ctx context.Context, fromID, toID int64) error {
+	if err := c.repo.LockModels(ctx, fromID, toID); err != nil {
+		return err
+	}
 	if err := c.repo.MoveDevicesToModel(ctx, fromID, toID); err != nil {
 		return err
 	}
@@ -262,7 +285,10 @@ func (c *CatalogService) MergeParts(ctx context.Context, actor domain.User, from
 	if err := requireAdmin(actor); err != nil {
 		return err
 	}
-	return c.tx.Do(ctx, func(ctx context.Context) error {
+	if fromID == toID {
+		return domain.FieldErrors{"into": "err.merge_same"}
+	}
+	return retryable(c.tx.Do(ctx, func(ctx context.Context) error {
 		from, err := c.repo.PartByID(ctx, fromID)
 		if err != nil {
 			return err
@@ -272,11 +298,14 @@ func (c *CatalogService) MergeParts(ctx context.Context, actor domain.User, from
 			return err
 		}
 		return c.mergeParts(ctx, from, to)
-	})
+	}))
 }
 
 func (c *CatalogService) mergeParts(ctx context.Context, from, to domain.Part) error {
 	if err := from.CanMergeInto(to); err != nil {
+		return err
+	}
+	if err := c.repo.LockParts(ctx, from.ID, to.ID); err != nil {
 		return err
 	}
 	if err := c.repo.MovePartRefs(ctx, from.ID, to.ID); err != nil {
@@ -285,20 +314,10 @@ func (c *CatalogService) mergeParts(ctx context.Context, from, to domain.Part) e
 	return c.repo.DeletePart(ctx, from.ID)
 }
 
-func findModel(ms []domain.DeviceModel, name string) (domain.DeviceModel, bool) {
-	for _, m := range ms {
-		if domain.SameName(m.Name, name) {
-			return m, true
-		}
+// retryable reports a conflict that slipped past the locks as "catalog changed, retry".
+func retryable(err error) error {
+	if errors.Is(err, domain.ErrConflict) {
+		return domain.FieldErrors{"into": "err.merge_retry"}
 	}
-	return domain.DeviceModel{}, false
-}
-
-func findPart(ps []domain.Part, name string) (domain.Part, bool) {
-	for _, p := range ps {
-		if domain.SameName(p.Name, name) {
-			return p, true
-		}
-	}
-	return domain.Part{}, false
+	return err
 }

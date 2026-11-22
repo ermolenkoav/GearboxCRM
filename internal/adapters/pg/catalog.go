@@ -159,6 +159,7 @@ func (r Catalog) MoveDevicesToModel(ctx context.Context, fromID, toID int64) err
 func (r Catalog) MovePartRefs(ctx context.Context, fromID, toID int64) error {
 	q := r.q(ctx)
 	steps := []func() error{
+		func() error { return q.LockStockItemsOfPart(ctx, fromID) },
 		func() error { return q.MergeStockItems(ctx, db.MergeStockItemsParams{FromID: fromID, ToID: toID}) },
 		func() error { return q.MoveLotsToPart(ctx, db.MoveLotsToPartParams{FromID: fromID, ToID: toID}) },
 		func() error { return q.DeleteStockItemsOfPart(ctx, fromID) },
@@ -187,4 +188,36 @@ func (r Catalog) MovePartRefs(ctx context.Context, fromID, toID int64) error {
 func (r Catalog) ManufacturerByID(ctx context.Context, id int64) (domain.Manufacturer, error) {
 	m, err := r.q(ctx).ManufacturerByID(ctx, id)
 	return domain.Manufacturer{ID: m.ID, Name: m.Name}, mapErr(err)
+}
+
+// Lock takes row locks (FOR UPDATE, id order — no deadlocks between merges) on catalog
+// records for the rest of the transaction.
+func (r Catalog) LockManufacturers(ctx context.Context, ids ...int64) error {
+	return mapErr(r.q(ctx).LockManufacturers(ctx, ids))
+}
+
+func (r Catalog) LockModels(ctx context.Context, ids ...int64) error {
+	return mapErr(r.q(ctx).LockModels(ctx, ids))
+}
+
+func (r Catalog) LockParts(ctx context.Context, ids ...int64) error {
+	return mapErr(r.q(ctx).LockParts(ctx, ids))
+}
+
+// ModelNamed finds a manufacturer's model by name using the unique index's rule (lower()).
+func (r Catalog) ModelNamed(ctx context.Context, manufacturerID int64, name string) (domain.DeviceModel, error) {
+	m, err := r.q(ctx).ModelByManufacturerAndName(ctx, db.ModelByManufacturerAndNameParams{ManufacturerID: manufacturerID, Name: name})
+	if err != nil {
+		return domain.DeviceModel{}, mapErr(err)
+	}
+	return domain.DeviceModel{ID: m.ID, ManufacturerID: m.ManufacturerID, ManufacturerName: m.ManufacturerName, Name: m.Name}, nil
+}
+
+// PartNamed finds a manufacturer's part by name using the unique index's rule (lower()).
+func (r Catalog) PartNamed(ctx context.Context, manufacturerID int64, name string) (domain.Part, error) {
+	p, err := r.q(ctx).PartByManufacturerAndName(ctx, db.PartByManufacturerAndNameParams{ManufacturerID: manufacturerID, Name: name})
+	if err != nil {
+		return domain.Part{}, mapErr(err)
+	}
+	return part(p.ID, p.ManufacturerID, p.ManufacturerName, p.Name, p.Kind, p.CategoryCode, p.Unit, p.Comment), nil
 }

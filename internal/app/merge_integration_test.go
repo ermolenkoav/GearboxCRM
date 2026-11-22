@@ -2,6 +2,8 @@ package app_test
 
 import (
 	"errors"
+	"fmt"
+	"sync"
 	"testing"
 
 	"gearboxcrm/internal/app"
@@ -177,5 +179,40 @@ func TestMergeManufacturersGuards(t *testing.T) {
 	must(t, err)
 	if m.ManufacturerID != dupM.ID {
 		t.Fatal("a conflicting merge must roll back entirely")
+	}
+}
+
+// review: a receipt racing a merge must not make the merge fail with a generic conflict.
+func TestMergePartsConcurrentReceipt(t *testing.T) {
+	e := setup(t)
+	for i := range 15 {
+		main := e.part(t, fmt.Sprintf("Spring M%d", i), domain.KindComponent, domain.UnitPcs)
+		dup := e.part(t, fmt.Sprintf("Spring M%d dup", i), domain.KindComponent, domain.UnitPcs)
+		must(t, e.svc.Inventory.Receive(e.ctx, e.b.Scope(), domain.Receipt{PartID: dup.ID, Qty: domain.QtyOf(1), UnitCost: 100}))
+
+		var wg sync.WaitGroup
+		var mergeErr, recvErr error
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			mergeErr = e.svc.Catalog.MergeParts(e.ctx, e.a, dup.ID, main.ID)
+		}()
+		go func() {
+			defer wg.Done()
+			recvErr = e.svc.Inventory.Receive(e.ctx, e.b.Scope(), domain.Receipt{PartID: dup.ID, Qty: domain.QtyOf(2), UnitCost: 100})
+		}()
+		wg.Wait()
+		if mergeErr != nil {
+			t.Fatalf("iteration %d: merge failed: %v", i, mergeErr)
+		}
+		card, err := e.svc.Inventory.Card(e.ctx, e.b.Scope(), main.ID)
+		must(t, err)
+		want := domain.QtyOf(1)
+		if recvErr == nil {
+			want = domain.QtyOf(3) // the receipt landed before the merge and moved with it
+		}
+		if card.Item.OnHand != want {
+			t.Fatalf("iteration %d: on hand %d, want %d (receipt err: %v)", i, card.Item.OnHand, want, recvErr)
+		}
 	}
 }

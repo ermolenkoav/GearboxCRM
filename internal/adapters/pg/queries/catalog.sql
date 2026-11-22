@@ -111,3 +111,32 @@ UPDATE installations SET part_id = @to_id WHERE part_id = @from_id;
 
 -- name: ManufacturerByID :one
 SELECT id, name FROM manufacturers WHERE id = $1;
+
+-- Блокировки на время слияния: FK-вставки (приход, строка заказа, новая запчасть фирмы)
+-- берут KEY SHARE на родительскую строку и ждут, пока слияние не завершится.
+-- name: LockManufacturers :exec
+SELECT id FROM manufacturers WHERE id = ANY(@ids::bigint[]) ORDER BY id FOR UPDATE;
+
+-- name: LockModels :exec
+SELECT id FROM device_models WHERE id = ANY(@ids::bigint[]) ORDER BY id FOR UPDATE;
+
+-- name: LockParts :exec
+SELECT id FROM parts WHERE id = ANY(@ids::bigint[]) ORDER BY id FOR UPDATE;
+
+-- Тёзка ищется тем же правилом, что и уникальный индекс (lower(name)).
+-- name: ModelByManufacturerAndName :one
+SELECT dm.id, dm.manufacturer_id, m.name AS manufacturer_name, dm.name
+FROM device_models dm JOIN manufacturers m ON m.id = dm.manufacturer_id
+WHERE dm.manufacturer_id = $1 AND lower(dm.name) = lower(@name::text);
+
+-- name: PartByManufacturerAndName :one
+SELECT p.id, p.manufacturer_id, coalesce(m.name, '')::text AS manufacturer_name, p.name, p.kind,
+       p.category_code, p.unit, p.comment
+FROM parts p LEFT JOIN manufacturers m ON m.id = p.manufacturer_id
+WHERE coalesce(p.manufacturer_id, 0) = @manufacturer_id::bigint AND lower(p.name) = lower(@name::text);
+
+-- Партии ссылаются на карточку склада, а не на запчасть: приход к существующей карточке
+-- берёт KEY SHARE на неё. Блокируем карточки источника, чтобы такие приходы успели
+-- закоммититься до переноса партий (или подождали конца слияния).
+-- name: LockStockItemsOfPart :exec
+SELECT master_id FROM stock_items WHERE part_id = $1 ORDER BY master_id FOR UPDATE;

@@ -282,6 +282,47 @@ func (q *Queries) ListParts(ctx context.Context, arg ListPartsParams) ([]ListPar
 	return items, nil
 }
 
+const lockManufacturers = `-- name: LockManufacturers :exec
+SELECT id FROM manufacturers WHERE id = ANY($1::bigint[]) ORDER BY id FOR UPDATE
+`
+
+// Блокировки на время слияния: FK-вставки (приход, строка заказа, новая запчасть фирмы)
+// берут KEY SHARE на родительскую строку и ждут, пока слияние не завершится.
+func (q *Queries) LockManufacturers(ctx context.Context, ids []int64) error {
+	_, err := q.db.Exec(ctx, lockManufacturers, ids)
+	return err
+}
+
+const lockModels = `-- name: LockModels :exec
+SELECT id FROM device_models WHERE id = ANY($1::bigint[]) ORDER BY id FOR UPDATE
+`
+
+func (q *Queries) LockModels(ctx context.Context, ids []int64) error {
+	_, err := q.db.Exec(ctx, lockModels, ids)
+	return err
+}
+
+const lockParts = `-- name: LockParts :exec
+SELECT id FROM parts WHERE id = ANY($1::bigint[]) ORDER BY id FOR UPDATE
+`
+
+func (q *Queries) LockParts(ctx context.Context, ids []int64) error {
+	_, err := q.db.Exec(ctx, lockParts, ids)
+	return err
+}
+
+const lockStockItemsOfPart = `-- name: LockStockItemsOfPart :exec
+SELECT master_id FROM stock_items WHERE part_id = $1 ORDER BY master_id FOR UPDATE
+`
+
+// Партии ссылаются на карточку склада, а не на запчасть: приход к существующей карточке
+// берёт KEY SHARE на неё. Блокируем карточки источника, чтобы такие приходы успели
+// закоммититься до переноса партий (или подождали конца слияния).
+func (q *Queries) LockStockItemsOfPart(ctx context.Context, partID int64) error {
+	_, err := q.db.Exec(ctx, lockStockItemsOfPart, partID)
+	return err
+}
+
 const manufacturerByID = `-- name: ManufacturerByID :one
 SELECT id, name FROM manufacturers WHERE id = $1
 `
@@ -342,6 +383,37 @@ type ModelByIDRow struct {
 func (q *Queries) ModelByID(ctx context.Context, id int64) (ModelByIDRow, error) {
 	row := q.db.QueryRow(ctx, modelByID, id)
 	var i ModelByIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.ManufacturerID,
+		&i.ManufacturerName,
+		&i.Name,
+	)
+	return i, err
+}
+
+const modelByManufacturerAndName = `-- name: ModelByManufacturerAndName :one
+SELECT dm.id, dm.manufacturer_id, m.name AS manufacturer_name, dm.name
+FROM device_models dm JOIN manufacturers m ON m.id = dm.manufacturer_id
+WHERE dm.manufacturer_id = $1 AND lower(dm.name) = lower($2::text)
+`
+
+type ModelByManufacturerAndNameParams struct {
+	ManufacturerID int64
+	Name           string
+}
+
+type ModelByManufacturerAndNameRow struct {
+	ID               int64
+	ManufacturerID   int64
+	ManufacturerName string
+	Name             string
+}
+
+// Тёзка ищется тем же правилом, что и уникальный индекс (lower(name)).
+func (q *Queries) ModelByManufacturerAndName(ctx context.Context, arg ModelByManufacturerAndNameParams) (ModelByManufacturerAndNameRow, error) {
+	row := q.db.QueryRow(ctx, modelByManufacturerAndName, arg.ManufacturerID, arg.Name)
+	var i ModelByManufacturerAndNameRow
 	err := row.Scan(
 		&i.ID,
 		&i.ManufacturerID,
@@ -480,6 +552,45 @@ type PartByIDRow struct {
 func (q *Queries) PartByID(ctx context.Context, id int64) (PartByIDRow, error) {
 	row := q.db.QueryRow(ctx, partByID, id)
 	var i PartByIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.ManufacturerID,
+		&i.ManufacturerName,
+		&i.Name,
+		&i.Kind,
+		&i.CategoryCode,
+		&i.Unit,
+		&i.Comment,
+	)
+	return i, err
+}
+
+const partByManufacturerAndName = `-- name: PartByManufacturerAndName :one
+SELECT p.id, p.manufacturer_id, coalesce(m.name, '')::text AS manufacturer_name, p.name, p.kind,
+       p.category_code, p.unit, p.comment
+FROM parts p LEFT JOIN manufacturers m ON m.id = p.manufacturer_id
+WHERE coalesce(p.manufacturer_id, 0) = $1::bigint AND lower(p.name) = lower($2::text)
+`
+
+type PartByManufacturerAndNameParams struct {
+	ManufacturerID int64
+	Name           string
+}
+
+type PartByManufacturerAndNameRow struct {
+	ID               int64
+	ManufacturerID   *int64
+	ManufacturerName string
+	Name             string
+	Kind             string
+	CategoryCode     *string
+	Unit             string
+	Comment          string
+}
+
+func (q *Queries) PartByManufacturerAndName(ctx context.Context, arg PartByManufacturerAndNameParams) (PartByManufacturerAndNameRow, error) {
+	row := q.db.QueryRow(ctx, partByManufacturerAndName, arg.ManufacturerID, arg.Name)
+	var i PartByManufacturerAndNameRow
 	err := row.Scan(
 		&i.ID,
 		&i.ManufacturerID,

@@ -15,6 +15,7 @@ func (s *Server) catalogRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /catalog/parts", requireAuth(s.parts))
 	mux.HandleFunc("GET /catalog/parts/new", requireAuth(s.partNew))
 	mux.HandleFunc("POST /catalog/parts", requireAuth(s.partCreate))
+	mux.HandleFunc("GET /catalog/{tab}/merge", requireAdmin(s.mergeForm))
 	mux.HandleFunc("POST /catalog/parts/merge", requireAdmin(s.partsMerge))
 	mux.HandleFunc("POST /catalog/models/merge", requireAdmin(s.modelsMerge))
 	mux.HandleFunc("POST /catalog/manufacturers/merge", requireAdmin(s.manufacturersMerge))
@@ -42,7 +43,8 @@ type catalogData struct {
 	CatMap        map[string]domain.PartCategory
 	Part          domain.Part
 	Units         []domain.Unit
-	Merge         []mergeOption // admin: candidates for the "merge duplicates" form
+	Merge         []mergeOption // admin: candidates for the "merge duplicates" form (loaded on demand)
+	MergeHint     string        // i18n key of the tab-specific merge hint
 }
 
 type mergeOption struct {
@@ -52,7 +54,7 @@ type mergeOption struct {
 
 func (s *Server) catalogView(w http.ResponseWriter, r *http.Request, tab string) (catalogData, bool) {
 	ctx := r.Context()
-	d := catalogData{Tab: tab, Units: domain.Units}
+	d := catalogData{Tab: tab, Units: domain.Units, MergeHint: mergeHints[tab]}
 	var err error
 	if d.Manufacturers, err = s.svc.Catalog.Manufacturers(ctx, ""); err != nil {
 		s.fail(w, r, err)
@@ -73,6 +75,9 @@ func (s *Server) renderCatalog(w http.ResponseWriter, r *http.Request, code int,
 	v := s.view(r, "catalog", d)
 	v.Title = s.T(r, "catalog.title")
 	v.Errors = fe
+	if r.Method == http.MethodPost {
+		v.Query = refererQuery(r) // the list keeps the page's filters — so do the inputs
+	}
 	if fe != nil {
 		v.Form = r.PostForm
 	}
@@ -91,9 +96,6 @@ func (s *Server) parts(w http.ResponseWriter, r *http.Request) {
 	var err error
 	if d.Parts, err = s.svc.Catalog.Parts(r.Context(), partFilter(r.URL.Query())); err != nil {
 		s.fail(w, r, err)
-		return
-	}
-	if !s.fillMerge(w, r, &d) {
 		return
 	}
 	s.renderCatalog(w, r, http.StatusOK, "catalog/parts", d, nil)
@@ -198,9 +200,6 @@ func (s *Server) models(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if !s.fillMerge(w, r, &d) {
-		return
-	}
 	s.renderCatalog(w, r, http.StatusOK, "catalog/models", d, nil)
 }
 
@@ -279,7 +278,7 @@ func (s *Server) modelDelete(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) manufacturers(w http.ResponseWriter, r *http.Request) {
 	d, ok := s.catalogView(w, r, "manufacturers")
-	if !ok || !s.fillMerge(w, r, &d) {
+	if !ok {
 		return
 	}
 	s.renderCatalog(w, r, http.StatusOK, "catalog/manufacturers", d, nil)
@@ -321,13 +320,13 @@ func (s *Server) categorySave(w http.ResponseWriter, r *http.Request) {
 
 // fillMerge loads the full list of the tab's records for the merge form (admins only).
 func (s *Server) fillMerge(w http.ResponseWriter, r *http.Request, d *catalogData) bool {
-	if u, _ := userFrom(r); !u.IsAdmin() || r.Header.Get("HX-Target") == "catalog-rows" {
-		return true // the rows fragment does not render the merge form
+	if u, _ := userFrom(r); !u.IsAdmin() {
+		return true
 	}
 	ctx := r.Context()
 	switch d.Tab {
 	case "parts":
-		parts, err := s.svc.Catalog.Parts(ctx, app.PartFilter{Limit: 5000})
+		parts, err := s.svc.Catalog.AllParts(ctx)
 		if err != nil {
 			s.fail(w, r, err)
 			return false
@@ -371,7 +370,7 @@ func (s *Server) merge(w http.ResponseWriter, r *http.Request, tab string,
 	if e := do(actor, from, into); e != nil {
 		var conflict *domain.MergeConflictError
 		if errors.As(e, &conflict) { // message with the part name, already translated
-			s.catalogError(w, r, tab, domain.FieldErrors{"into": s.T(r, "err.merge_part_conflict", conflict.PartName)})
+			s.catalogError(w, r, tab, domain.FieldErrors{"into": literal(s.T(r, "err.merge_part_conflict", conflict.PartName))})
 			return
 		}
 		if fe, ok := isFieldErr(e); ok {
@@ -413,4 +412,23 @@ func refererQuery(r *http.Request) url.Values {
 		return u.Query()
 	}
 	return url.Values{}
+}
+
+var mergeHints = map[string]string{
+	"parts":         "catalog.merge_hint_parts",
+	"manufacturers": "catalog.merge_hint_manufacturers",
+}
+
+// mergeForm renders the merge form body when the admin opens it (no limit, loaded once).
+func (s *Server) mergeForm(w http.ResponseWriter, r *http.Request) {
+	tab := r.PathValue("tab")
+	if _, ok := mergeHints[tab]; !ok && tab != "models" {
+		http.NotFound(w, r)
+		return
+	}
+	d, ok := s.catalogView(w, r, tab)
+	if !ok || !s.fillMerge(w, r, &d) {
+		return
+	}
+	s.fragment(w, r, http.StatusOK, "catalog/"+tab, "merge-body", s.view(r, "catalog", d))
 }

@@ -11,18 +11,22 @@
 
 {{define "manufacturer-options"}}<option value="">—</option>{{range .List}}<option value="{{.ID}}" {{if eq .ID $.Selected}}selected{{end}}>{{.Name}}</option>{{end}}{{end}}
 
-{{define "merge-form"}}{{if .V.User.IsAdmin}}{{if .V.Data.Merge}}
-<details class="card" {{if .V.Errors}}{{if or (.V.Err "from") (.V.Err "into")}}open{{end}}{{end}}>
+{{define "merge-form"}}{{if .User.IsAdmin}}
+<details class="card" {{if .Data.Merge}}open{{else}}hx-get="/catalog/{{.Data.Tab}}/merge" hx-trigger="toggle once" hx-target="find .merge-body" hx-swap="innerHTML"{{end}}>
   <summary>{{t "catalog.merge"}}</summary>
-  <form method="post" action="{{.Action}}" class="stack" style="margin-top:.6rem" data-confirm="{{t "catalog.merge_confirm"}}">
-    <p class="muted small">{{t "catalog.merge_hint"}}{{if .Hint}} {{t .Hint}}{{end}}</p>
-    <div class="row">
-      <label class="{{if .V.Err "from"}}has-error{{end}}"><span>{{t "catalog.merge_from"}}</span>
-        <select name="from" required><option value="">—</option>{{range .V.Data.Merge}}<option value="{{.ID}}" {{if eq (print .ID) ($.V.Val "from")}}selected{{end}}>{{.Title}}</option>{{end}}</select>{{template "err" (.V.Err "from")}}</label>
-      <label class="{{if .V.Err "into"}}has-error{{end}}"><span>{{t "catalog.merge_into"}}</span>
-        <select name="into" required><option value="">—</option>{{range .V.Data.Merge}}<option value="{{.ID}}" {{if eq (print .ID) ($.V.Val "into")}}selected{{end}}>{{.Title}}</option>{{end}}</select>{{template "err" (.V.Err "into")}}</label>
-      <button class="btn danger shrink">{{t "catalog.merge_submit"}}</button>
-    </div>
-  </form>
+  <div class="merge-body">{{if .Data.Merge}}{{template "merge-body" .}}{{else}}<p class="muted small">…</p>{{end}}</div>
 </details>
-{{end}}{{end}}{{end}}
+{{end}}{{end}}
+
+{{define "merge-body"}}
+<form method="post" action="/catalog/{{.Data.Tab}}/merge" class="stack" style="margin-top:.6rem" data-confirm="{{t "catalog.merge_confirm"}}" hx-boost="true" hx-target="body">
+  <p class="muted small">{{t "catalog.merge_hint"}}{{if .Data.MergeHint}} {{t .Data.MergeHint}}{{end}}</p>
+  <div class="row">
+    <label class="{{if .Err "from"}}has-error{{end}}"><span>{{t "catalog.merge_from"}}</span>
+      <select name="from" required><option value="">—</option>{{range .Data.Merge}}<option value="{{.ID}}" {{if eq (print .ID) ($.Val "from")}}selected{{end}}>{{.Title}}</option>{{end}}</select>{{template "err" (.Err "from")}}</label>
+    <label class="{{if .Err "into"}}has-error{{end}}"><span>{{t "catalog.merge_into"}}</span>
+      <select name="into" required><option value="">—</option>{{range .Data.Merge}}<option value="{{.ID}}" {{if eq (print .ID) ($.Val "into")}}selected{{end}}>{{.Title}}</option>{{end}}</select>{{template "err" (.Err "into")}}</label>
+    <button class="btn danger shrink">{{t "catalog.merge_submit"}}</button>
+  </div>
+</form>
+{{end}}

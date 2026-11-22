@@ -284,17 +284,7 @@ func (s *Server) exec(w http.ResponseWriter, r *http.Request, status int, page, 
 		http.Error(w, "template not found", http.StatusInternalServerError)
 		return
 	}
-	if v.Errors != nil {
-		tr := domain.FieldErrors{}
-		for k, key := range v.Errors {
-			if s.tpl.bundle.Has(loc, key) {
-				tr[k] = s.tpl.bundle.T(loc, key)
-			} else {
-				tr[k] = key // already translated (message with arguments)
-			}
-		}
-		v.Errors = tr
-	}
+	v.Errors = translateErrors(s.tpl.bundle, loc, v.Errors)
 	var buf bytes.Buffer
 	if err := t.ExecuteTemplate(&buf, block, v); err != nil {
 		slog.Error("render", "page", page, "block", block, "err", err)
@@ -315,3 +305,25 @@ func (s *Server) T(r *http.Request, key string, args ...any) string {
 }
 
 func qtyText(loc i18n.Locale, q domain.Qty) string { return i18n.Number(loc, int64(q), 3, 0) }
+
+// literalPrefix marks a field error that is already translated (a message with
+// arguments); every other value is an i18n key.
+const literalPrefix = "\x00"
+
+// literal wraps an already translated message for domain.FieldErrors.
+func literal(msg string) string { return literalPrefix + msg }
+
+func translateErrors(b *i18n.Bundle, loc i18n.Locale, fe domain.FieldErrors) domain.FieldErrors {
+	if fe == nil {
+		return nil
+	}
+	out := domain.FieldErrors{}
+	for field, v := range fe {
+		if msg, ok := strings.CutPrefix(v, literalPrefix); ok {
+			out[field] = msg
+		} else {
+			out[field] = b.T(loc, v) // default-locale fallback, ⟦key⟧ in strict mode
+		}
+	}
+	return out
+}

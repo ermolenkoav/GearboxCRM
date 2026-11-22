@@ -57,7 +57,4 @@ func TestPartCanMergeInto(t *testing.T) {
 	if a.CanMergeInto(Part{ID: 4, Kind: KindComponent, Unit: UnitG}) == nil {
 		t.Error("consumable → component must fail")
 	}
-	if !SameName("G&G", "g&g") || SameName("X-σ", "X-ς") {
-		t.Error("SameName must match Postgres lower(): case-insensitive, no extra folding")
-	}
 }

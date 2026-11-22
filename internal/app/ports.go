@@ -114,6 +114,11 @@ type CatalogRepo interface {
 
 	// merging duplicates
 	ManufacturerByID(ctx context.Context, id int64) (domain.Manufacturer, error)
+	LockManufacturers(ctx context.Context, ids ...int64) error
+	LockModels(ctx context.Context, ids ...int64) error
+	LockParts(ctx context.Context, ids ...int64) error
+	ModelNamed(ctx context.Context, manufacturerID int64, name string) (domain.DeviceModel, error)
+	PartNamed(ctx context.Context, manufacturerID int64, name string) (domain.Part, error)
 	ModelsByManufacturer(ctx context.Context, manufacturerID int64) ([]domain.DeviceModel, error)
 	PartsByManufacturer(ctx context.Context, manufacturerID int64) ([]domain.Part, error)
 	MoveDevicesToModel(ctx context.Context, fromID, toID int64) error

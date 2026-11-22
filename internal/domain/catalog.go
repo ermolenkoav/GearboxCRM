@@ -87,13 +87,6 @@ func (p Part) CanMergeInto(target Part) error {
 	return nil
 }
 
-// SameName compares catalog names the way the unique indexes do (lower(name) in Postgres):
-// both sides lower-cased, no other folding — EqualFold would also match e.g. σ/ς or K/K
-// that the database treats as different.
-func SameName(a, b string) bool {
-	return strings.ToLower(a) == strings.ToLower(b) //nolint:staticcheck // SA6005: EqualFold folds more than Postgres lower()
-}
-
 // MergeConflictError: merging manufacturers would merge two same-name parts of
 // different kind or unit. The admin has to rename or fix one of them first.
 type MergeConflictError struct{ PartName string }
