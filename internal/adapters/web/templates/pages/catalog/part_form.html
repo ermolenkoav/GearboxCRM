@@ -1,0 +1,20 @@
+{{define "content"}}
+{{template "catalog-tabs" .}}
+{{$p := .Data.Part}}
+<form method="post" action="{{if $p.ID}}/catalog/parts/{{$p.ID}}{{else}}/catalog/parts{{end}}" class="stack card" style="max-width:640px">
+  <h2 style="margin-top:0">{{if $p.ID}}{{$p.Title}}{{else}}{{t "catalog.new_part"}}{{end}}</h2>
+  <div class="row">
+    <label class="{{if .Err "name"}}has-error{{end}}"><span>{{t "catalog.name"}} *</span><input name="name" value="{{$p.Name}}" required placeholder="{{t "catalog.name_hint"}}">{{template "err" (.Err "name")}}</label>
+    <label><span>{{t "catalog.manufacturer"}}</span><select name="manufacturer_id">{{template "manufacturer-options" (dict "List" .Data.Manufacturers "Selected" (deref $p.ManufacturerID))}}</select></label>
+  </div>
+  <div class="row">
+    <label><span>{{t "catalog.kind"}}</span><select name="kind"><option value="component" {{if eq $p.Kind "component"}}selected{{end}}>{{t "kind.component"}}</option><option value="consumable" {{if eq $p.Kind "consumable"}}selected{{end}}>{{t "kind.consumable"}}</option></select></label>
+    <label class="{{if .Err "category"}}has-error{{end}}"><span>{{t "stock.category"}} ({{t "catalog.for_components"}})</span><select name="category"><option value="">—</option>{{range .Data.Categories}}<option value="{{.Code}}" {{if eq .Code (derefStr $p.CategoryCode)}}selected{{end}}>{{catname .}}</option>{{end}}</select>{{template "err" (.Err "category")}}</label>
+    <label class="shrink"><span>{{t "an.unit"}}</span><select name="unit">{{range .Data.Units}}<option value="{{.}}" {{if eq . $p.Unit}}selected{{end}}>{{t (print "unit." .)}}</option>{{end}}</select></label>
+  </div>
+  <label><span>{{t "catalog.comment"}}</span><textarea name="comment">{{$p.Comment}}</textarea></label>
+  {{if not $p.ID}}<label><input type="checkbox" name="then" value="stock" checked> {{t "catalog.then_stock"}}</label>{{end}}
+  <div class="actions"><button class="btn">{{t "common.save"}}</button><a href="/catalog/parts">{{t "common.cancel"}}</a></div>
+</form>
+{{if $p.ID}}{{if .User.IsAdmin}}<form method="post" action="/catalog/parts/{{$p.ID}}/delete" data-confirm="{{t "common.delete_confirm"}}"><button class="btn danger sm">{{t "common.delete"}}</button></form>{{end}}{{end}}
+{{end}}

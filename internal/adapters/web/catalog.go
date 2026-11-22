@@ -1,0 +1,283 @@
+package web
+
+import (
+	"net/http"
+	"strconv"
+
+	"gearboxcrm/internal/app"
+	"gearboxcrm/internal/domain"
+)
+
+func (s *Server) catalogRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /catalog", requireAuth(func(w http.ResponseWriter, r *http.Request) { redirect(w, r, "/catalog/parts") }))
+	mux.HandleFunc("GET /catalog/parts", requireAuth(s.parts))
+	mux.HandleFunc("GET /catalog/parts/new", requireAuth(s.partNew))
+	mux.HandleFunc("POST /catalog/parts", requireAuth(s.partCreate))
+	mux.HandleFunc("GET /catalog/parts/{id}/edit", requireAdmin(s.partEdit))
+	mux.HandleFunc("POST /catalog/parts/{id}", requireAdmin(s.partUpdate))
+	mux.HandleFunc("POST /catalog/parts/{id}/delete", requireAdmin(s.partDelete))
+	mux.HandleFunc("GET /catalog/models", requireAuth(s.models))
+	mux.HandleFunc("POST /catalog/models", requireAuth(s.modelCreate))
+	mux.HandleFunc("POST /catalog/models/{id}", requireAdmin(s.modelUpdate))
+	mux.HandleFunc("POST /catalog/models/{id}/delete", requireAdmin(s.modelDelete))
+	mux.HandleFunc("GET /catalog/manufacturers", requireAuth(s.manufacturers))
+	mux.HandleFunc("POST /catalog/manufacturers", requireAuth(s.manufacturerCreate))
+	mux.HandleFunc("POST /catalog/manufacturers/{id}", requireAdmin(s.manufacturerUpdate))
+	mux.HandleFunc("POST /catalog/manufacturers/{id}/delete", requireAdmin(s.manufacturerDelete))
+	mux.HandleFunc("GET /catalog/categories", requireAuth(s.categoriesPage))
+	mux.HandleFunc("POST /catalog/categories", requireAdmin(s.categorySave))
+}
+
+type catalogData struct {
+	Tab           string
+	Parts         []domain.Part
+	Models        []domain.DeviceModel
+	Manufacturers []domain.Manufacturer
+	Categories    []domain.PartCategory
+	CatMap        map[string]domain.PartCategory
+	Part          domain.Part
+	Units         []domain.Unit
+}
+
+func (s *Server) catalogView(w http.ResponseWriter, r *http.Request, tab string) (catalogData, bool) {
+	ctx := r.Context()
+	d := catalogData{Tab: tab, Units: domain.Units}
+	var err error
+	if d.Manufacturers, err = s.svc.Catalog.Manufacturers(ctx, ""); err != nil {
+		s.fail(w, r, err)
+		return d, false
+	}
+	if d.Categories, err = s.svc.Catalog.Categories(ctx); err != nil {
+		s.fail(w, r, err)
+		return d, false
+	}
+	d.CatMap = map[string]domain.PartCategory{}
+	for _, c := range d.Categories {
+		d.CatMap[c.Code] = c
+	}
+	return d, true
+}
+
+func (s *Server) renderCatalog(w http.ResponseWriter, r *http.Request, code int, page string, d catalogData, fe domain.FieldErrors) {
+	v := s.view(r, "catalog", d)
+	v.Title = s.T(r, "catalog.title")
+	v.Errors = fe
+	if fe != nil {
+		v.Form = r.PostForm
+	}
+	if r.Header.Get("HX-Target") == "catalog-rows" {
+		s.fragment(w, r, code, page, "rows", v)
+		return
+	}
+	s.render(w, r, code, page, v)
+}
+
+func (s *Server) parts(w http.ResponseWriter, r *http.Request) {
+	d, ok := s.catalogView(w, r, "parts")
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	var err error
+	if d.Parts, err = s.svc.Catalog.Parts(r.Context(), app.PartFilter{Q: q.Get("q"), Kind: domain.PartKind(q.Get("kind")), Category: q.Get("category")}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.renderCatalog(w, r, http.StatusOK, "catalog/parts", d, nil)
+}
+
+func (s *Server) partNew(w http.ResponseWriter, r *http.Request) {
+	d, ok := s.catalogView(w, r, "parts")
+	if !ok {
+		return
+	}
+	d.Part = domain.Part{Kind: domain.KindComponent, Unit: domain.UnitPcs}
+	s.renderCatalog(w, r, http.StatusOK, "catalog/part_form", d, nil)
+}
+
+func partFromForm(f *form) domain.Part {
+	p := domain.Part{Name: f.str("name"), Kind: domain.PartKind(f.str("kind")), Unit: domain.Unit(f.str("unit")), Comment: f.str("comment")}
+	if id := f.id("manufacturer_id"); id != 0 {
+		p.ManufacturerID = &id
+	}
+	if c := f.str("category"); c != "" {
+		p.CategoryCode = &c
+	}
+	return p
+}
+
+func (s *Server) partFormError(w http.ResponseWriter, r *http.Request, p domain.Part, fe domain.FieldErrors) {
+	d, ok := s.catalogView(w, r, "parts")
+	if !ok {
+		return
+	}
+	d.Part = p
+	s.renderCatalog(w, r, http.StatusUnprocessableEntity, "catalog/part_form", d, fe)
+}
+
+func (s *Server) partCreate(w http.ResponseWriter, r *http.Request) {
+	f := parseForm(r)
+	p := partFromForm(f)
+	out, err := s.svc.Catalog.CreatePart(r.Context(), p)
+	if fe, ok := isFieldErr(err); ok {
+		s.partFormError(w, r, p, fe)
+		return
+	} else if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	setFlash(w, "flash.saved")
+	if f.str("then") == "stock" {
+		redirect(w, r, "/stock/"+strconv.FormatInt(out.ID, 10))
+		return
+	}
+	redirect(w, r, "/catalog/parts")
+}
+
+func (s *Server) partEdit(w http.ResponseWriter, r *http.Request) {
+	d, ok := s.catalogView(w, r, "parts")
+	if !ok {
+		return
+	}
+	p, err := s.svc.Catalog.Part(r.Context(), pathID(r, "id"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	d.Part = p
+	s.renderCatalog(w, r, http.StatusOK, "catalog/part_form", d, nil)
+}
+
+func (s *Server) partUpdate(w http.ResponseWriter, r *http.Request) {
+	f := parseForm(r)
+	p := partFromForm(f)
+	p.ID = pathID(r, "id")
+	actor, _ := userFrom(r)
+	err := s.svc.Catalog.UpdatePart(r.Context(), actor, p)
+	if fe, ok := isFieldErr(err); ok {
+		s.partFormError(w, r, p, fe)
+		return
+	} else if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	setFlash(w, "flash.saved")
+	redirect(w, r, "/catalog/parts")
+}
+
+func (s *Server) partDelete(w http.ResponseWriter, r *http.Request) {
+	actor, _ := userFrom(r)
+	if err := s.svc.Catalog.DeletePart(r.Context(), actor, pathID(r, "id")); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	setFlash(w, "flash.deleted")
+	redirect(w, r, "/catalog/parts")
+}
+
+func (s *Server) models(w http.ResponseWriter, r *http.Request) {
+	d, ok := s.catalogView(w, r, "models")
+	if !ok {
+		return
+	}
+	var err error
+	if d.Models, err = s.svc.Catalog.Models(r.Context(), r.URL.Query().Get("q")); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.renderCatalog(w, r, http.StatusOK, "catalog/models", d, nil)
+}
+
+func (s *Server) catalogError(w http.ResponseWriter, r *http.Request, tab string, fe domain.FieldErrors) {
+	switch tab {
+	case "models":
+		d, ok := s.catalogView(w, r, tab)
+		if !ok {
+			return
+		}
+		d.Models, _ = s.svc.Catalog.Models(r.Context(), "")
+		s.renderCatalog(w, r, http.StatusUnprocessableEntity, "catalog/models", d, fe)
+	case "manufacturers":
+		d, ok := s.catalogView(w, r, tab)
+		if !ok {
+			return
+		}
+		s.renderCatalog(w, r, http.StatusUnprocessableEntity, "catalog/manufacturers", d, fe)
+	default:
+		d, ok := s.catalogView(w, r, tab)
+		if !ok {
+			return
+		}
+		s.renderCatalog(w, r, http.StatusUnprocessableEntity, "catalog/categories", d, fe)
+	}
+}
+
+// done handles the common "field error → re-render, other error → fail, ok → redirect".
+func (s *Server) done(w http.ResponseWriter, r *http.Request, err error, tab, to string) {
+	if fe, ok := isFieldErr(err); ok {
+		s.catalogError(w, r, tab, fe)
+		return
+	} else if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	setFlash(w, "flash.saved")
+	redirect(w, r, to)
+}
+
+func (s *Server) modelCreate(w http.ResponseWriter, r *http.Request) {
+	f := parseForm(r)
+	_, err := s.svc.Catalog.CreateModel(r.Context(), f.id("manufacturer_id"), f.str("name"))
+	s.done(w, r, err, "models", backTo(r, "/catalog/models"))
+}
+
+func (s *Server) modelUpdate(w http.ResponseWriter, r *http.Request) {
+	f := parseForm(r)
+	actor, _ := userFrom(r)
+	s.done(w, r, s.svc.Catalog.UpdateModel(r.Context(), actor, pathID(r, "id"), f.id("manufacturer_id"), f.str("name")), "models", "/catalog/models")
+}
+
+func (s *Server) modelDelete(w http.ResponseWriter, r *http.Request) {
+	actor, _ := userFrom(r)
+	s.done(w, r, s.svc.Catalog.DeleteModel(r.Context(), actor, pathID(r, "id")), "models", "/catalog/models")
+}
+
+func (s *Server) manufacturers(w http.ResponseWriter, r *http.Request) {
+	d, ok := s.catalogView(w, r, "manufacturers")
+	if !ok {
+		return
+	}
+	s.renderCatalog(w, r, http.StatusOK, "catalog/manufacturers", d, nil)
+}
+
+func (s *Server) manufacturerCreate(w http.ResponseWriter, r *http.Request) {
+	f := parseForm(r)
+	_, err := s.svc.Catalog.CreateManufacturer(r.Context(), f.str("name"))
+	s.done(w, r, err, "manufacturers", backTo(r, "/catalog/manufacturers"))
+}
+
+func (s *Server) manufacturerUpdate(w http.ResponseWriter, r *http.Request) {
+	f := parseForm(r)
+	actor, _ := userFrom(r)
+	s.done(w, r, s.svc.Catalog.RenameManufacturer(r.Context(), actor, pathID(r, "id"), f.str("name")), "manufacturers", "/catalog/manufacturers")
+}
+
+func (s *Server) manufacturerDelete(w http.ResponseWriter, r *http.Request) {
+	actor, _ := userFrom(r)
+	s.done(w, r, s.svc.Catalog.DeleteManufacturer(r.Context(), actor, pathID(r, "id")), "manufacturers", "/catalog/manufacturers")
+}
+
+func (s *Server) categoriesPage(w http.ResponseWriter, r *http.Request) {
+	d, ok := s.catalogView(w, r, "categories")
+	if !ok {
+		return
+	}
+	s.renderCatalog(w, r, http.StatusOK, "catalog/categories", d, nil)
+}
+
+func (s *Server) categorySave(w http.ResponseWriter, r *http.Request) {
+	f := parseForm(r)
+	actor, _ := userFrom(r)
+	err := s.svc.Catalog.SaveCategory(r.Context(), actor, domain.PartCategory{Code: f.str("code"), NameRU: f.str("name_ru"), NameEN: f.str("name_en")})
+	s.done(w, r, err, "categories", "/catalog/categories")
+}

@@ -1,0 +1,17 @@
+{{define "content"}}
+<div class="head"><h1>{{t "orders.title"}}</h1><a class="btn" href="/orders/new">+ {{t "orders.new"}}</a></div>
+<div class="tabs"><a href="/orders" {{if not .Data.All}}class="on"{{end}}>{{t "orders.board"}}</a><a href="/orders?view=all" {{if .Data.All}}class="on"{{end}}>{{t "orders.all"}}</a></div>
+{{if .Data.All}}
+<form class="row" hx-get="/orders" hx-target="#order-rows" hx-trigger="input changed delay:300ms from:input[name=q], change" hx-push-url="true" style="margin-bottom:.8rem">
+  <input type="hidden" name="view" value="all">
+  <label><span>{{t "common.search"}}</span><input type="search" name="q" value="{{.Query.Get "q"}}" placeholder="{{t "orders.search"}}"></label>
+  <label class="shrink"><span>{{t "orders.status"}}</span><select name="status"><option value="">{{t "common.all"}}</option>{{range .Data.Statuses}}<option value="{{.}}" {{if eq (print .) ($.Query.Get "status")}}selected{{end}}>{{status .}}</option>{{end}}</select></label>
+  <label class="shrink"><span>{{t "common.from"}}</span><input type="date" name="from" value="{{.Query.Get "from"}}"></label>
+  <label class="shrink"><span>{{t "common.to"}}</span><input type="date" name="to" value="{{.Query.Get "to"}}"></label>
+</form>
+<div id="order-rows">{{template "rows" .}}</div>
+{{else}}
+{{template "board" .Data}}
+{{end}}
+{{end}}
+{{define "rows"}}{{template "order-rows" .Data.List.Items}}<p class="muted small">{{n "orders.count" .Data.List.Total}}</p>{{template "pager" (dict "P" .Data.List "Q" .Query)}}{{end}}

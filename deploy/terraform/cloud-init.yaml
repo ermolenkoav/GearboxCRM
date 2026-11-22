@@ -1,0 +1,126 @@
+#cloud-config
+# Debian 13 arm64 on t4g.nano (512 MB): Postgres 19 (PGDG) tuned for low memory, 1 GB swap,
+# GearboxCRM as a systemd service with built-in TLS, daily pg_dump to S3.
+package_update: true
+packages: [ca-certificates, curl, gnupg, awscli]
+
+write_files:
+  - path: /etc/gearboxcrm/env
+    permissions: "0640"
+    content: |
+      GB_ENV=prod
+      GB_TLS_DOMAIN=${domain}
+      GB_TLS_EMAIL=${acme_email}
+      GB_TLS_CACHE_DIR=/var/lib/gearboxcrm/acme
+      GB_OPS_ADDR=127.0.0.1:9100
+      GB_DATABASE_URL=postgres:///gearboxcrm?host=/var/run/postgresql&user=gearboxcrm
+      GB_DB_MAX_CONNS=5
+      GOMEMLIMIT=96MiB
+      GB_BUCKET=${bucket}
+      AWS_DEFAULT_REGION=${region}
+
+  - path: /etc/systemd/system/gearboxcrm.service
+    content: |
+      [Unit]
+      Description=GearboxCRM
+      After=network-online.target postgresql.service
+      Wants=network-online.target
+      Requires=postgresql.service
+
+      [Service]
+      User=gearboxcrm
+      EnvironmentFile=/etc/gearboxcrm/env
+      ExecStart=/usr/local/bin/gearboxcrm serve
+      Restart=always
+      RestartSec=3
+      AmbientCapabilities=CAP_NET_BIND_SERVICE
+      NoNewPrivileges=true
+      ProtectSystem=strict
+      ProtectHome=true
+      PrivateTmp=true
+      ReadWritePaths=/var/lib/gearboxcrm
+      MemoryMax=180M
+
+      [Install]
+      WantedBy=multi-user.target
+
+  - path: /usr/local/bin/gearboxcrm-backup
+    permissions: "0755"
+    content: |
+      #!/bin/sh
+      # Daily dump to S3; on the 1st of the month a copy also goes to monthly/ (kept a year).
+      set -eu
+      . /etc/gearboxcrm/env
+      f=/var/lib/gearboxcrm/backup-$(date +%Y%m%d-%H%M%S).dump
+      su postgres -c "pg_dump -Fc gearboxcrm" > "$f"
+      aws s3 cp --only-show-errors "$f" "s3://$GB_BUCKET/backups/daily/$(basename "$f")"
+      [ "$(date +%d)" = "01" ] && aws s3 cp --only-show-errors "$f" "s3://$GB_BUCKET/backups/monthly/$(basename "$f")"
+      rm -f "$f"
+
+  - path: /etc/systemd/system/gearboxcrm-backup.service
+    content: |
+      [Unit]
+      Description=GearboxCRM backup to S3
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/local/bin/gearboxcrm-backup
+
+  - path: /etc/systemd/system/gearboxcrm-backup.timer
+    content: |
+      [Unit]
+      Description=Daily GearboxCRM backup
+      [Timer]
+      OnCalendar=*-*-* 03:30:00
+      RandomizedDelaySec=15m
+      Persistent=true
+      [Install]
+      WantedBy=timers.target
+
+  - path: /usr/local/bin/gearboxcrm-update
+    permissions: "0755"
+    content: |
+      #!/bin/sh
+      # Install a release uploaded by `make deploy`: s3://bucket/releases/<version>/gearboxcrm
+      set -eu
+      . /etc/gearboxcrm/env
+      v="$1"
+      aws s3 cp --only-show-errors "s3://$GB_BUCKET/releases/$v/gearboxcrm" /usr/local/bin/gearboxcrm.new
+      chmod 0755 /usr/local/bin/gearboxcrm.new
+      mv /usr/local/bin/gearboxcrm.new /usr/local/bin/gearboxcrm
+      systemctl restart gearboxcrm
+      sleep 3
+      systemctl is-active gearboxcrm
+
+  - path: /etc/postgresql-tuning.conf
+    content: |
+      # 512 MB host: Postgres ~80–120 MB
+      shared_buffers = 64MB
+      effective_cache_size = 192MB
+      work_mem = 4MB
+      maintenance_work_mem = 32MB
+      wal_buffers = 4MB
+      max_connections = 20
+      huge_pages = off
+      listen_addresses = ''
+      timezone = 'UTC'
+
+runcmd:
+  # swap: insurance against memory spikes (vm.swappiness low)
+  - fallocate -l 1G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+  - echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  - echo 'vm.swappiness=10' > /etc/sysctl.d/90-swap.conf && sysctl --system
+  # PostgreSQL 19 from PGDG
+  - install -d /usr/share/postgresql-common/pgdg
+  - curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+  - echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt trixie-pgdg main" > /etc/apt/sources.list.d/pgdg.list
+  - apt-get update && apt-get install -y postgresql-19
+  - cp /etc/postgresql-tuning.conf /etc/postgresql/19/main/conf.d/90-gearboxcrm.conf
+  - systemctl restart postgresql
+  # service user, database (peer auth over the Unix socket — no password)
+  - useradd --system --home /var/lib/gearboxcrm --create-home --shell /usr/sbin/nologin gearboxcrm
+  - install -d -o gearboxcrm -g gearboxcrm -m 0700 /var/lib/gearboxcrm/acme
+  - chgrp gearboxcrm /etc/gearboxcrm/env
+  - su postgres -c "createuser gearboxcrm && createdb -O gearboxcrm gearboxcrm"
+  - systemctl daemon-reload
+  - systemctl enable gearboxcrm-backup.timer && systemctl start gearboxcrm-backup.timer
+  - systemctl enable gearboxcrm   # starts after the first `make deploy` puts the binary in place

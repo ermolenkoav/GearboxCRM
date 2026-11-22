@@ -1,0 +1,146 @@
+{{define "content"}}
+{{$o := .Data.Order}}
+<div class="head"><h1>{{t "orders.number" $o.Number}}</h1>{{template "status-badge" $o.Status}}</div>
+{{if .Data.Message}}<div class="alert">{{.Data.Message}}</div>{{end}}
+<div class="grid g2">
+  <div class="card">
+    <dl class="props">
+      <dt>{{t "orders.client"}}</dt><dd><a href="/clients/{{$o.ClientID}}">{{$o.Client.FullName}}</a> · <a href="tel:{{$o.Client.Phone}}">{{$o.Client.Phone}}</a></dd>
+      <dt>{{t "orders.device"}}</dt><dd><a href="/devices/{{$o.DeviceID}}">{{$o.Device.Title}}</a></dd>
+      <dt>{{t "orders.received"}}</dt><dd>{{date $o.ReceivedOn}}</dd>
+      {{if $o.IssuedOn}}<dt>{{t "orders.issued"}}</dt><dd>{{date $o.IssuedOn}}</dd>{{end}}
+      <dt>{{t "orders.speed_before"}}</dt><dd>{{speed $o.SpeedBefore}} <span class="muted">{{joules $o.SpeedBefore $o.BBMassG}}</span></dd>
+      <dt>{{t "orders.speed_after"}}</dt><dd>{{speed $o.SpeedAfter}} <span class="muted">{{joules $o.SpeedAfter $o.BBMassG}}</span></dd>
+      <dt>{{t "orders.shots"}}</dt><dd>{{with $o.ShotsSinceLastVisit}}{{int .}}{{else}}—{{end}}</dd>
+      {{if $o.Complaint}}<dt>{{t "orders.complaint"}}</dt><dd>{{$o.Complaint}}</dd>{{end}}
+      {{if $o.Notes}}<dt>{{t "orders.notes"}}</dt><dd>{{$o.Notes}}</dd>{{end}}
+    </dl>
+    <details style="margin-top:.6rem" {{if .Errors}}{{if not (.Err "speed_after")}}open{{end}}{{end}}><summary>{{t "common.edit"}}</summary>
+      <form method="post" action="/orders/{{$o.ID}}" class="stack" style="margin-top:.5rem">
+        <label><span>{{t "orders.received"}}</span><input type="date" name="received_on" value="{{isodate $o.ReceivedOn}}"></label>
+        <div class="row">
+          <label class="{{if .Err "speed_before"}}has-error{{end}}"><span>{{t "orders.speed_before"}}</span>{{template "speed-input" (dict "name" "speed_before" "value" (mps $o.SpeedBefore))}}{{template "err" (.Err "speed_before")}}</label>
+          <label class="{{if .Err "speed_after"}}has-error{{end}}"><span>{{t "orders.speed_after"}}</span>{{template "speed-input" (dict "name" "speed_after" "value" (mps $o.SpeedAfter))}}</label>
+        </div>
+        <div class="row">
+          <label class="shrink"><span>{{t "orders.bb_mass"}}</span><input name="bb_mass_g" value="{{$o.BBMassG}}" class="qty-in"></label>
+          <label><span>{{t "orders.shots_question"}}</span><input name="shots" value="{{with $o.ShotsSinceLastVisit}}{{.}}{{end}}" inputmode="numeric"></label>
+        </div>
+        <label><span>{{t "orders.complaint"}}</span><textarea name="complaint">{{$o.Complaint}}</textarea></label>
+        <label><span>{{t "orders.notes"}}</span><textarea name="notes">{{$o.Notes}}</textarea></label>
+        <button class="btn">{{t "common.save"}}</button>
+      </form></details>
+  </div>
+  <div class="card">
+    <h2 style="margin-top:0">{{t "orders.status"}}</h2>
+    <div class="actions">
+    {{range $o.Status.Next}}
+      {{if eq . "issued"}}
+      <form method="post" action="/orders/{{$o.ID}}/status" class="stack" style="width:100%">
+        <input type="hidden" name="to" value="issued">
+        <div class="row">
+          <label class="{{if $.Err "speed_after"}}has-error{{end}}"><span>{{t "orders.speed_after"}}</span>{{template "speed-input" (dict "name" "speed_after" "value" (mps $o.SpeedAfter))}}{{template "err" ($.Err "speed_after")}}</label>
+          <label class="shrink"><span>{{t "orders.issued"}}</span><input type="date" name="issued_on"></label>
+        </div>
+        <label><input type="checkbox" name="not_measured"> {{t "orders.not_measured"}}</label>
+        {{template "err" ($.Err "issued_on")}}
+        <button class="btn">{{t "orders.issue"}}</button>
+      </form>
+      {{else}}
+      <form method="post" action="/orders/{{$o.ID}}/status" {{if eq . "cancelled"}}data-confirm="{{t "orders.cancel_confirm"}}"{{end}}>
+        <input type="hidden" name="to" value="{{.}}"><button class="btn {{if eq . "cancelled"}}danger{{else}}ghost{{end}} sm">→ {{status .}}</button>
+      </form>
+      {{end}}
+    {{end}}
+    </div>
+    <h3 style="margin-top:1rem">{{t "orders.history"}}</h3>
+    <ul class="small muted" style="padding-left:1.1rem;margin:0">{{range .Data.Log}}<li>{{datetime .At}} — {{status .To}}</li>{{end}}</ul>
+  </div>
+</div>
+{{template "work" .}}
+{{end}}
+
+{{define "work"}}
+{{$o := .Data.Order}}{{$edit := $o.Status.Editable}}
+<section id="work" class="card">
+  <h2 style="margin-top:0">{{t "orders.work"}}</h2>
+  {{if .Data.Message}}<div class="alert">{{.Data.Message}}</div>{{end}}
+  <div class="scroll"><table class="table lines">
+    <thead><tr><th>{{t "orders.line"}}</th><th class="num">{{t "stock.qty"}}</th><th class="num">{{t "orders.price"}}</th><th class="num">{{t "an.revenue"}}</th><th class="num">{{t "an.cost"}}</th><th></th></tr></thead>
+    <tbody>
+    {{range $l := $o.Lines}}
+      <tr>
+        {{if $edit}}
+        <td colspan="3"><form hx-post="/orders/{{$o.ID}}/lines/{{$l.ID}}" hx-target="#work" hx-swap="outerHTML" class="row">
+          <input name="name" value="{{$l.Name}}" aria-label="{{t "orders.line"}}">
+          <input name="qty" value="{{qtyIn $l.Qty}}" class="qty-in shrink" aria-label="{{t "stock.qty"}}">
+          <input name="price" value="{{moneyIn $l.SalePrice}}" class="price-in shrink" aria-label="{{t "orders.price"}}">
+          <button class="btn sm ghost shrink" title="{{t "common.save"}}">✓</button>
+        </form>
+        <span class="small muted">{{if eq $l.Kind "service"}}{{t "orders.kind_service"}}{{else}}{{t "orders.kind_component"}}{{if $l.ClientSupplied}} · {{t "orders.client_supplied"}}{{end}}{{if $l.Replaces}} · {{t "orders.replaces_n" (len $l.Replaces)}}{{end}}{{end}}</span></td>
+        {{else}}
+        <td>{{$l.Name}} <span class="small muted">{{if $l.ClientSupplied}}· {{t "orders.client_supplied"}}{{end}}</span></td>
+        <td class="num">{{num $l.Qty}}</td><td class="num">{{money $l.SalePrice}}</td>
+        {{end}}
+        <td class="num">{{money $l.Revenue}}</td><td class="num">{{money $l.Cost}}</td>
+        <td>{{if $edit}}<button class="btn sm ghost" hx-post="/orders/{{$o.ID}}/lines/{{$l.ID}}/delete" hx-target="#work" hx-swap="outerHTML" hx-confirm="{{t "common.delete_confirm"}}">×</button>{{end}}</td>
+      </tr>
+      {{if eq $l.Kind "service"}}
+      {{range $it := $l.Items}}
+      <tr class="sub"><td colspan="3">↳ {{$it.PartName}}
+        {{if $edit}}<form hx-post="/orders/{{$o.ID}}/lines/{{$l.ID}}/items/{{$it.ID}}" hx-target="#work" hx-swap="outerHTML" class="inline">
+          <input name="qty" value="{{qtyIn $it.Qty}}" class="qty-in" aria-label="{{t "stock.qty"}}"> {{t (print "unit." $it.Unit)}} <button class="btn sm ghost">✓</button></form>
+        {{else}} — {{qty $it.Qty $it.Unit}}{{end}}</td>
+        <td></td><td class="num">{{money $it.Cost}}</td>
+        <td>{{if $edit}}<button class="btn sm ghost" hx-post="/orders/{{$o.ID}}/lines/{{$l.ID}}/items/{{$it.ID}}/delete" hx-target="#work" hx-swap="outerHTML">×</button>{{end}}</td></tr>
+      {{end}}
+      {{if $edit}}<tr class="sub"><td colspan="6">
+        <form hx-post="/orders/{{$o.ID}}/lines/{{$l.ID}}/items" hx-target="#work" hx-swap="outerHTML" class="row">
+          <select name="part_id" aria-label="{{t "orders.consumable"}}"><option value="">+ {{t "orders.add_consumable"}}</option>{{range $.Data.Consumable}}<option value="{{.PartID}}">{{.Part.Title}} ({{qty .OnHand .Part.Unit}})</option>{{end}}{{range $.Data.Components}}<option value="{{.PartID}}">{{.Part.Title}} ({{qty .OnHand .Part.Unit}})</option>{{end}}</select>
+          <input name="qty" placeholder="{{t "stock.qty"}}" class="qty-in shrink"><button class="btn sm ghost shrink">{{t "common.add"}}</button>
+        </form></td></tr>{{end}}
+      {{end}}
+    {{else}}<tr><td colspan="6" class="muted">{{t "orders.no_work"}}</td></tr>{{end}}
+    </tbody>
+    <tfoot><tr><td colspan="3">{{t "orders.total"}}</td><td class="num">{{money .Data.Totals.Revenue}}</td><td class="num">{{money .Data.Totals.Cost}}</td><td></td></tr>
+    <tr><td colspan="3">{{t "an.profit"}}</td><td class="num ok" colspan="2">{{money .Data.Totals.Profit}}</td><td></td></tr></tfoot>
+  </table></div>
+
+  {{if $edit}}
+  <div class="grid g2" style="margin-top:1rem">
+    <form hx-post="/orders/{{$o.ID}}/services" hx-target="#work" hx-swap="outerHTML" class="card stack">
+      <h3>+ {{t "orders.add_service"}}</h3>
+      <label><span>{{t "orders.template"}}</span><select name="template_id"><option value="0">{{t "orders.custom_service"}}</option>
+        {{range .Data.Templates}}<option value="{{.ID}}">{{.Name}} — {{money .SalePrice}}</option>{{end}}</select></label>
+      <div class="row">
+        <label class="{{if .Err "name"}}has-error{{end}}"><span>{{t "orders.service_name"}}</span><input name="name" placeholder="{{t "orders.from_template"}}">{{template "err" (.Err "name")}}</label>
+        <label class="shrink"><span>{{t "orders.price"}}</span><input name="price" class="price-in" placeholder="{{t "orders.from_template"}}"></label>
+        <label class="shrink"><span>{{t "stock.qty"}}</span><input name="qty" value="1" class="qty-in"></label>
+      </div>
+      <button class="btn">{{t "common.add"}}</button>
+    </form>
+    <form hx-post="/orders/{{$o.ID}}/components" hx-target="#work" hx-swap="outerHTML" class="card stack">
+      <h3>+ {{t "orders.add_component"}}</h3>
+      <label class="{{if .Err "part_id"}}has-error{{end}}"><span>{{t "orders.from_stock"}}</span>
+        <select name="part_id" hx-get="/orders/{{$o.ID}}/replace-candidates" hx-target="#replace-{{$o.ID}}" hx-trigger="change">
+          <option value="">—</option>{{range .Data.Components}}<option value="{{.PartID}}">{{.Part.Title}} ({{qty .OnHand .Part.Unit}}) — {{money .SalePrice}}</option>{{end}}</select>{{template "err" (.Err "part_id")}}</label>
+      <details><summary>{{t "orders.client_supplied"}}</summary>
+        <label style="margin-top:.4rem"><input type="checkbox" name="client_supplied"> {{t "orders.client_supplied_hint"}}</label>
+        <select name="client_part_id" hx-get="/orders/{{$o.ID}}/replace-candidates" hx-target="#replace-{{$o.ID}}" hx-trigger="change"><option value="">—</option>{{range .Data.AllParts}}<option value="{{.ID}}">{{.Title}}</option>{{end}}</select>
+      </details>
+      <div class="row">
+        <label class="shrink"><span>{{t "stock.qty"}}</span><input name="qty" value="1" class="qty-in"></label>
+        <label class="shrink"><span>{{t "orders.price"}}</span><input name="price" class="price-in" placeholder="{{t "orders.from_stock_price"}}"></label>
+      </div>
+      <div id="replace-{{$o.ID}}"></div>
+      <button class="btn">{{t "common.add"}}</button>
+    </form>
+  </div>
+  {{end}}
+</section>
+{{end}}
+
+{{define "replace-candidates"}}{{if .Data}}
+<fieldset style="border:1px solid var(--line);border-radius:8px"><legend class="small">{{t "orders.replaces"}}</legend>
+{{range .Data}}<label><input type="checkbox" name="replaces" value="{{.ID}}" checked> {{.Part.Title}} · {{t "devices.installed_on"}} {{date .InstalledOn}}</label>{{end}}
+</fieldset>{{end}}{{end}}

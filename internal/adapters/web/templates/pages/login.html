@@ -1,0 +1,12 @@
+{{define "content"}}
+<div class="login card">
+  <img src="/static/icons/icon-192.png" alt="" width="96" height="96">
+  <h1 style="text-align:center">GearboxCRM</h1>
+  {{if .Error}}<div class="alert">{{.Error}}</div>{{end}}
+  <form method="post" action="/login" class="stack" hx-boost="false">
+    <label><span>{{t "login.login"}}</span><input name="login" value="{{.Val "login"}}" autocomplete="username" required autofocus></label>
+    <label><span>{{t "login.password"}}</span><input type="password" name="password" autocomplete="current-password" required></label>
+    <button class="btn" style="width:100%;justify-content:center">{{t "login.submit"}}</button>
+  </form>
+</div>
+{{end}}

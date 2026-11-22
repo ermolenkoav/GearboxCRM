@@ -1,0 +1,12 @@
+{{define "content"}}
+{{template "an-tabs" .}}
+<p class="muted">{{t "an.parts_hint"}}</p>
+<table class="table resp"><thead><tr><th>{{t "an.part"}}</th><th>{{t "stock.category"}}</th><th class="num">{{t "an.in_services"}}</th><th class="num">{{t "an.as_components"}}</th><th class="num">{{t "an.qty"}}</th><th class="num">{{t "an.cost"}}</th><th></th></tr></thead><tbody>
+{{range .Data.Report}}<tr>
+  <td data-label="{{t "an.part"}}"><a href="/stock/{{.PartID}}">{{.PartName}}</a></td><td data-label="{{t "stock.category"}}">{{if .CategoryCode}}{{category .CategoryCode $.Data.CatMap}}{{else}}<span class="muted">{{t "kind.consumable"}}</span>{{end}}</td>
+  <td class="num" data-label="{{t "an.in_services"}}">{{qty .InServices .Unit}}</td><td class="num" data-label="{{t "an.as_components"}}">{{qty .AsComponents .Unit}}</td>
+  <td class="num" data-label="{{t "an.qty"}}"><b>{{qty .Qty .Unit}}</b></td><td class="num" data-label="{{t "an.cost"}}">{{money .Cost}}</td>
+  <td style="width:15%"><div class="bar"><i style="width:{{bar .Cost $.Data.Max}}%"></i></div></td>
+</tr>{{else}}<tr><td colspan="7" class="muted">{{t "common.empty"}}</td></tr>{{end}}
+</tbody></table>
+{{end}}

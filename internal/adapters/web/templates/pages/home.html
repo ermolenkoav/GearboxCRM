@@ -1,0 +1,23 @@
+{{define "content"}}
+<div class="head"><h1>{{t "home.title"}}</h1>
+  <a class="btn" href="/orders/new">+ {{t "orders.new"}}</a>
+  <form action="/clients" method="get" class="shrink"><input name="q" placeholder="{{t "clients.search"}}" aria-label="{{t "clients.search"}}"></form>
+</div>
+{{with .Data}}
+<div class="grid g4" style="margin-bottom:1rem">
+  <div class="kpi"><span>{{t "home.month_revenue"}}</span><b>{{money .Month.Revenue}}</b></div>
+  <div class="kpi"><span>{{t "home.month_profit"}}</span><b>{{money .Month.Profit}}</b></div>
+  <div class="kpi"><span>{{t "home.month_orders"}}</span><b>{{.Month.Orders}}</b></div>
+  <div class="kpi"><span>{{t "home.low_stock"}}</span><b class="{{if .LowStock}}warn{{end}}">{{len .LowStock}}</b></div>
+</div>
+<h2>{{t "home.board"}}</h2>
+{{template "board" .}}
+{{if .LowStock}}
+<h2>{{t "home.low_stock"}}</h2>
+<table class="table resp"><thead><tr><th>{{t "stock.part"}}</th><th class="num">{{t "stock.on_hand"}}</th><th class="num">{{t "stock.min"}}</th><th></th></tr></thead><tbody>
+{{range .LowStock}}<tr><td data-label="{{t "stock.part"}}"><a href="/stock/{{.PartID}}">{{.Part.Title}}</a></td><td class="num warn" data-label="{{t "stock.on_hand"}}">{{qty .OnHand .Part.Unit}}</td><td class="num" data-label="{{t "stock.min"}}">{{qty .MinQty .Part.Unit}}</td>
+<td><a class="btn sm ghost" href="/stock/receive?part_id={{.PartID}}">{{t "stock.receive"}}</a></td></tr>{{end}}
+</tbody></table>
+{{end}}
+{{end}}
+{{end}}

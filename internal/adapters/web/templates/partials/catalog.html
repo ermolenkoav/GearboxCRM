@@ -1,0 +1,12 @@
+{{define "catalog-tabs"}}
+<div class="head"><h1>{{t "catalog.title"}}</h1></div>
+<div class="tabs">
+  <a href="/catalog/parts" {{if eq .Data.Tab "parts"}}class="on"{{end}}>{{t "catalog.parts"}}</a>
+  <a href="/catalog/models" {{if eq .Data.Tab "models"}}class="on"{{end}}>{{t "catalog.models"}}</a>
+  <a href="/catalog/manufacturers" {{if eq .Data.Tab "manufacturers"}}class="on"{{end}}>{{t "catalog.manufacturers"}}</a>
+  <a href="/catalog/categories" {{if eq .Data.Tab "categories"}}class="on"{{end}}>{{t "catalog.categories"}}</a>
+</div>
+{{if not .User.IsAdmin}}<p class="muted small">{{t "catalog.shared_hint"}}</p>{{end}}
+{{end}}
+
+{{define "manufacturer-options"}}<option value="">—</option>{{range .List}}<option value="{{.ID}}" {{if eq .ID $.Selected}}selected{{end}}>{{.Name}}</option>{{end}}{{end}}

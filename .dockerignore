@@ -1,0 +1,6 @@
+bin/
+.git/
+openspec/
+deploy/
+*.out
+config.yaml

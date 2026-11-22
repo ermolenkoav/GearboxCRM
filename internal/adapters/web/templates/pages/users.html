@@ -1,0 +1,31 @@
+{{define "content"}}
+<h1>{{t "users.title"}}</h1>
+<table class="table resp"><thead><tr><th>{{t "login.login"}}</th><th>{{t "users.name"}}</th><th>{{t "users.role"}}</th><th>{{t "users.status"}}</th><th>{{t "users.reset_password"}}</th></tr></thead><tbody>
+{{range .Data}}<tr>
+  <td data-label="{{t "login.login"}}">{{.Login}}</td><td data-label="{{t "users.name"}}">{{.DisplayName}}</td><td data-label="{{t "users.role"}}">{{t (print "role." .Role)}}</td>
+  <td data-label="{{t "users.status"}}">
+    {{if ne .ID $.User.ID}}<form method="post" action="/admin/users/{{.ID}}/active" class="inline">
+      {{if .Active}}<input type="hidden" name="active" value="0"><span class="ok">{{t "users.active"}}</span> <button class="btn sm ghost" data-confirm="{{t "users.block_confirm"}}">{{t "users.block"}}</button>
+      {{else}}<input type="hidden" name="active" value="1"><span class="bad">{{t "users.blocked"}}</span> <button class="btn sm ghost">{{t "users.unblock"}}</button>{{end}}
+    </form>{{else}}<span class="ok">{{t "users.active"}}</span>{{end}}
+  </td>
+  <td><form method="post" action="/admin/users/{{.ID}}/password" class="row"><input type="password" name="password" minlength="10" placeholder="{{t "profile.new_password"}}" autocomplete="new-password" required><button class="btn sm ghost shrink">{{t "common.save"}}</button></form></td>
+</tr>{{end}}
+</tbody></table>
+{{template "err" (.Err "password")}}
+<div class="card" style="margin-top:1rem;max-width:560px">
+  <h2>{{t "users.new"}}</h2>
+  <form method="post" action="/admin/users" class="stack">
+    <div class="row">
+      <label class="{{if .Err "login"}}has-error{{end}}"><span>{{t "login.login"}}</span><input name="login" value="{{.Val "login"}}" required>{{template "err" (.Err "login")}}</label>
+      <label class="{{if .Err "display_name"}}has-error{{end}}"><span>{{t "users.name"}}</span><input name="display_name" value="{{.Val "display_name"}}" required>{{template "err" (.Err "display_name")}}</label>
+    </div>
+    <div class="row">
+      <label class="{{if .Err "password"}}has-error{{end}}"><span>{{t "login.password"}}</span><input type="password" name="password" minlength="10" autocomplete="new-password" required></label>
+      <label><span>{{t "users.role"}}</span><select name="role"><option value="master">{{t "role.master"}}</option><option value="admin" {{if eq (.Val "role") "admin"}}selected{{end}}>{{t "role.admin"}}</option></select></label>
+      <label><span>{{t "profile.language"}}</span><select name="locale"><option value="ru">Русский</option><option value="en" {{if eq (.Val "locale") "en"}}selected{{end}}>English</option></select></label>
+    </div>
+    <button class="btn">{{t "users.create"}}</button>
+  </form>
+</div>
+{{end}}

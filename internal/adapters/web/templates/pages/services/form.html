@@ -1,0 +1,25 @@
+{{define "content"}}
+{{$t := .Data.Template}}
+<h1>{{.Title}}</h1>
+<form method="post" action="{{if $t.ID}}/services/{{$t.ID}}{{else}}/services{{end}}" class="stack card" style="max-width:760px" hx-boost="false">
+  <div class="row">
+    <label class="{{if .Err "name"}}has-error{{end}}"><span>{{t "services.name"}} *</span><input name="name" value="{{$t.Name}}" required>{{template "err" (.Err "name")}}</label>
+    <label class="shrink {{if .Err "sale_price"}}has-error{{end}}"><span>{{t "stock.sale_price"}} *</span><input name="sale_price" value="{{moneyIn $t.SalePrice}}" class="price-in" required>{{template "err" (.Err "sale_price")}}</label>
+  </div>
+  <label><input type="checkbox" name="active" {{if $t.Active}}checked{{end}}> {{t "services.active"}}</label>
+  <h3>{{t "services.consumables"}}</h3>
+  {{template "err" (.Err "items")}}
+  <table class="table"><thead><tr><th>{{t "stock.part"}}</th><th class="num">{{t "stock.qty"}}</th><th></th></tr></thead>
+  <tbody id="tpl-items">
+    {{range $t.Items}}{{template "tpl-row" (dict "Parts" $.Data.Parts "PartID" .PartID "Qty" (qtyIn .Qty))}}{{end}}
+    {{template "tpl-row" (dict "Parts" .Data.Parts "PartID" 0 "Qty" "")}}
+  </tbody></table>
+  <div class="actions"><button type="button" class="btn ghost sm" data-add-row="#tpl-items">+ {{t "services.add_row"}}</button></div>
+  <div class="actions"><button class="btn">{{t "common.save"}}</button><a href="/services">{{t "common.cancel"}}</a></div>
+</form>
+{{end}}
+{{define "tpl-row"}}<tr>
+  <td><select name="item_part" aria-label="part"><option value="">—</option>{{range .Parts}}<option value="{{.ID}}" {{if eq .ID $.PartID}}selected{{end}}>{{.Title}} ({{t (print "unit." .Unit)}})</option>{{end}}</select></td>
+  <td class="num"><input name="item_qty" value="{{.Qty}}" class="qty-in" inputmode="decimal" aria-label="qty"></td>
+  <td><button type="button" class="btn sm ghost" data-remove-row>×</button></td>
+</tr>{{end}}

@@ -1,0 +1,37 @@
+{{define "content"}}
+{{with .Data}}
+<div class="head"><h1>{{.Client.FullName}}</h1>
+  <a class="btn" href="/orders/new?client_id={{.Client.ID}}">+ {{t "orders.new"}}</a>
+  <a class="btn ghost" href="/clients/{{.Client.ID}}/edit">{{t "common.edit"}}</a>
+</div>
+<div class="grid g2">
+  <div class="card"><dl class="props">
+    <dt>{{t "clients.phone"}}</dt><dd><a href="tel:{{.Client.Phone}}">{{.Client.Phone}}</a></dd>
+    <dt>{{t "clients.team"}}</dt><dd>{{.Client.Team}}</dd>
+    <dt>{{t "clients.last_visit"}}</dt><dd>{{date .LastVisit}}</dd>
+    {{if .Client.Info}}<dt>{{t "clients.info"}}</dt><dd>{{.Client.Info}}</dd>{{end}}
+  </dl></div>
+  <div class="grid g2">
+    <div class="kpi"><span>{{t "an.revenue"}}</span><b>{{money .Totals.Revenue}}</b></div>
+    <div class="kpi"><span>{{t "an.profit"}}</span><b>{{money .Totals.Profit}}</b></div>
+  </div>
+</div>
+<div class="head"><h2 style="flex:1">{{t "clients.devices"}}</h2><a class="btn ghost sm" href="/clients/{{.Client.ID}}/devices/new">+ {{t "devices.new"}}</a></div>
+{{range .Devices}}
+<div class="card">
+  <h3><a href="/devices/{{.Device.ID}}">{{.Device.Title}}</a> {{if .Device.Serial}}<span class="muted small">№ {{.Device.Serial}}</span>{{end}}</h3>
+  <p class="small muted">{{n "devices.visits" (len .Visits)}} · {{t "devices.shots_total"}}: {{int .Shots.Total}}{{if .Shots.HasAnnualRate}} · {{t "devices.shots_year"}}: ≈{{int .Shots.AnnualRate}}{{end}}</p>
+  {{if .History}}
+  <table class="table small resp"><thead><tr><th>{{t "devices.component"}}</th><th class="num">{{t "devices.changes"}}</th><th class="num">{{t "devices.avg_days"}}</th><th class="num">{{t "devices.avg_shots"}}</th></tr></thead><tbody>
+  {{range .History}}<tr><td data-label="{{t "devices.component"}}">{{.Part.Title}}</td><td class="num" data-label="{{t "devices.changes"}}">{{.Changes}}</td>
+  <td class="num" data-label="{{t "devices.avg_days"}}">{{if .Changes}}{{.AvgDays}}{{else}}—{{end}}</td><td class="num" data-label="{{t "devices.avg_shots"}}">{{if .HasAvgShots}}{{int .AvgShots}}{{else}}—{{end}}</td></tr>{{end}}
+  </tbody></table>{{end}}
+</div>
+{{else}}<p class="muted">{{t "common.empty"}}</p>{{end}}
+<h2>{{t "clients.orders"}}</h2>
+{{template "order-rows" .Orders}}
+{{if not .Orders}}{{if not .Devices}}
+<form method="post" action="/clients/{{.Client.ID}}/delete" style="margin-top:1rem" data-confirm="{{t "common.delete_confirm"}}"><button class="btn danger sm">{{t "common.delete"}}</button></form>
+{{end}}{{end}}
+{{end}}
+{{end}}

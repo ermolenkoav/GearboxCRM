@@ -1,0 +1,21 @@
+{{define "content"}}
+{{template "an-tabs" .}}
+{{$r := .Data.Report}}
+<div class="grid g2">
+<div>
+<h2>{{t "an.top_clients"}}</h2>
+<table class="table resp"><thead><tr><th>{{t "an.client"}}</th><th class="num">{{t "an.visits"}}</th><th class="num">{{t "an.devices"}}</th><th class="num">{{t "an.revenue"}}</th><th class="num">{{t "an.profit"}}</th></tr></thead><tbody>
+{{range $r.Top}}<tr><td data-label="{{t "an.client"}}"><a href="/clients/{{.ClientID}}">{{.Name}}</a>{{if .Team}} <span class="muted small">{{.Team}}</span>{{end}}</td>
+<td class="num" data-label="{{t "an.visits"}}">{{.Visits}}</td><td class="num" data-label="{{t "an.devices"}}">{{.Devices}}</td>
+<td class="num" data-label="{{t "an.revenue"}}">{{money .Totals.Revenue}}</td><td class="num" data-label="{{t "an.profit"}}">{{money .Totals.Profit}}</td></tr>{{else}}<tr><td colspan="5" class="muted">{{t "common.empty"}}</td></tr>{{end}}
+</tbody></table>
+</div>
+<div>
+<h2>{{t "an.client_flow"}}</h2>
+<table class="table resp"><thead><tr><th>{{t "an.month"}}</th><th class="num">{{t "an.clients_total"}}</th><th class="num">{{t "an.new"}}</th><th class="num">{{t "an.returning"}}</th><th class="num">{{t "an.visits"}}</th></tr></thead><tbody>
+{{range $r.Flow}}<tr><td data-label="{{t "an.month"}}">{{month .Month}}</td><td class="num" data-label="{{t "an.clients_total"}}">{{.Clients}}</td><td class="num ok" data-label="{{t "an.new"}}">{{.NewClients}}</td>
+<td class="num" data-label="{{t "an.returning"}}">{{.Returning}}</td><td class="num" data-label="{{t "an.visits"}}">{{.Visits}}</td></tr>{{else}}<tr><td colspan="5" class="muted">{{t "common.empty"}}</td></tr>{{end}}
+</tbody></table>
+</div>
+</div>
+{{end}}

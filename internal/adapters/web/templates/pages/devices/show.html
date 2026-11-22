@@ -1,0 +1,46 @@
+{{define "content"}}
+{{with .Data}}
+<div class="head"><h1>{{.Device.Title}}</h1>
+  <a class="btn" href="/orders/new?client_id={{.Device.ClientID}}">+ {{t "orders.new"}}</a>
+  <a class="btn ghost" href="/devices/{{.Device.ID}}/edit">{{t "common.edit"}}</a></div>
+<div class="grid g2">
+  <div class="card"><dl class="props">
+    <dt>{{t "orders.client"}}</dt><dd><a href="/clients/{{.Device.ClientID}}">{{.Device.ClientName}}</a></dd>
+    {{if .Device.Serial}}<dt>{{t "devices.serial"}}</dt><dd>{{.Device.Serial}}</dd>{{end}}
+    {{if .Device.Notes}}<dt>{{t "devices.notes"}}</dt><dd>{{.Device.Notes}}</dd>{{end}}
+  </dl></div>
+  <div class="grid g2">
+    <div class="kpi"><span>{{t "devices.shots_total"}}</span><b>{{int .Shots.Total}}</b></div>
+    <div class="kpi"><span>{{t "devices.shots_year"}}</span><b>{{if .Shots.HasAnnualRate}}≈{{int .Shots.AnnualRate}}{{else}}—{{end}}</b></div>
+    <div class="kpi"><span>{{t "devices.avg_per_visit"}}</span><b>{{int .Shots.AvgPerVisit}}</b></div>
+    <div class="kpi"><span>{{t "devices.avg_interval"}}</span><b>{{if .Shots.AvgVisitDays}}{{n "common.days" .Shots.AvgVisitDays}}{{else}}—{{end}}</b></div>
+  </div>
+</div>
+<h2>{{t "devices.installed"}}</h2>
+<table class="table resp"><thead><tr><th>{{t "devices.component"}}</th><th>{{t "stock.category"}}</th><th>{{t "devices.installed_on"}}</th><th class="num">{{t "devices.days"}}</th><th class="num">{{t "devices.shots"}}</th><th></th></tr></thead><tbody>
+{{range .Active}}<tr>
+  <td data-label="{{t "devices.component"}}">{{.Part.Title}}{{if gt .Qty 1000}} ×{{num .Qty}}{{end}}</td><td data-label="{{t "stock.category"}}">{{category .Part.CategoryCode $.Data.Categories}}</td>
+  <td data-label="{{t "devices.installed_on"}}">{{if .Approximate}}≈{{end}}{{date .InstalledOn}}{{with .InstalledOrder}} · <a href="/orders/{{.}}">{{t "orders.order"}}</a>{{end}}</td>
+  <td class="num" data-label="{{t "devices.days"}}">{{.Resource.Days}}</td><td class="num" data-label="{{t "devices.shots"}}">{{int .Resource.Shots}}</td>
+  <td>{{if not .InstalledOrder}}<form method="post" action="/devices/{{$.Data.Device.ID}}/installations/{{.ID}}/delete" data-confirm="{{t "common.delete_confirm"}}"><button class="btn sm ghost">×</button></form>{{end}}</td>
+</tr>{{else}}<tr><td colspan="6" class="muted">{{t "common.empty"}}</td></tr>{{end}}
+</tbody></table>
+<details style="margin:.6rem 0 1rem"><summary>{{t "devices.add_manual"}}</summary>
+  <form method="post" action="/devices/{{.Device.ID}}/installations" class="row card" style="margin-top:.5rem">
+    <label><span>{{t "devices.component"}}</span><select name="part_id" required><option value="">—</option>{{range .Parts}}<option value="{{.ID}}">{{.Title}}</option>{{end}}</select></label>
+    <label class="shrink"><span>{{t "stock.qty"}}</span><input name="qty" value="1" class="qty-in"></label>
+    <label class="shrink"><span>{{t "devices.installed_on"}} ≈</span><input type="date" name="installed_on" required></label>
+    <button class="btn shrink">{{t "common.add"}}</button>
+  </form></details>
+<h2>{{t "devices.history"}}</h2>
+{{range .History}}{{if .Changes}}
+<div class="card"><h3>{{.Part.Title}} <span class="muted small">{{t "devices.avg"}}: {{n "common.days" .AvgDays}}{{if .HasAvgShots}} · {{int .AvgShots}} {{t "devices.shots_unit"}}{{end}}</span></h3>
+<table class="table small resp"><thead><tr><th>{{t "devices.installed_on"}}</th><th>{{t "devices.removed_on"}}</th><th class="num">{{t "devices.days"}}</th><th class="num">{{t "devices.shots"}}</th></tr></thead><tbody>
+{{range .Items}}<tr><td data-label="{{t "devices.installed_on"}}">{{date .InstalledOn}}</td><td data-label="{{t "devices.removed_on"}}">{{if .RemovedOn}}{{date .RemovedOn}}{{else}}<span class="ok">{{t "devices.in_use"}}</span>{{end}}</td>
+<td class="num" data-label="{{t "devices.days"}}">{{.Resource.Days}}</td><td class="num" data-label="{{t "devices.shots"}}">{{int .Resource.Shots}}{{if not .Resource.Observations}} <span class="muted">?</span>{{end}}</td></tr>{{end}}
+</tbody></table></div>
+{{end}}{{end}}
+<h2>{{t "devices.visits_title"}}</h2>
+{{template "order-rows" .Orders}}
+{{end}}
+{{end}}

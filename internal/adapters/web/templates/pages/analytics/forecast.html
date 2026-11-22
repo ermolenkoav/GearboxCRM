@@ -1,0 +1,17 @@
+{{define "content"}}
+{{template "an-tabs" .}}
+<form method="get" action="/analytics/forecast" class="row" hx-get="/analytics/forecast" hx-trigger="change" hx-target="body" hx-push-url="true" style="margin-bottom:.8rem">
+  <label class="shrink"><span>{{t "an.horizon"}}</span><select name="horizon">{{range $h := (seq 12)}}{{if or (eq $h 3) (eq $h 6) (eq $h 12)}}<option value="{{$h}}" {{if eq $h $.Data.Horizon}}selected{{end}}>{{n "an.months" $h}}</option>{{end}}{{end}}</select></label>
+</form>
+<p class="muted small">{{t "an.forecast_hint"}}</p>
+<table class="table resp"><thead><tr><th>{{t "an.part"}}</th><th class="num">{{t "an.on_hand"}}</th><th class="num">{{t "an.min"}}</th><th class="num">{{t "an.by_rate"}}</th><th class="num">{{t "an.by_wear"}}</th><th class="num">{{t "an.annual"}}</th><th class="num">{{t "an.to_purchase"}}</th></tr></thead><tbody>
+{{range .Data.Report}}{{$u := .Item.Part.Unit}}<tr>
+  <td data-label="{{t "an.part"}}"><a href="/stock/{{.Item.PartID}}">{{.Item.Part.Title}}</a></td>
+  <td class="num" data-label="{{t "an.on_hand"}}">{{qty .Item.OnHand $u}}</td><td class="num" data-label="{{t "an.min"}}">{{qty .Item.MinQty $u}}</td>
+  <td class="num" data-label="{{t "an.by_rate"}}">{{if .Forecast.HasRate}}{{qty .Forecast.ByRate $u}}{{else}}<span class="muted">{{t "an.no_data"}}</span>{{end}}</td>
+  <td class="num" data-label="{{t "an.by_wear"}}">{{if .Forecast.HasWear}}{{qty .Forecast.ByWear $u}}{{else}}—{{end}}</td>
+  <td class="num" data-label="{{t "an.annual"}}">{{if .Forecast.HasAnnual}}<b>{{qty .Forecast.Annual $u}}</b>{{else}}—{{end}}</td>
+  <td class="num {{if .Forecast.ToPurchase}}warn{{end}}" data-label="{{t "an.to_purchase"}}">{{if .Forecast.ToPurchase}}<b>{{qty .Forecast.ToPurchase $u}}</b>{{else}}—{{end}}</td>
+</tr>{{else}}<tr><td colspan="7" class="muted">{{t "common.empty"}}</td></tr>{{end}}
+</tbody></table>
+{{end}}

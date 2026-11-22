@@ -1,0 +1,19 @@
+{{define "content"}}
+{{template "an-tabs" .}}
+<p class="muted">{{t "an.lifetimes_hint"}}</p>
+<h2>{{t "an.by_part"}}</h2>
+{{template "lt-table" (dict "Rows" .Data.Report "Model" false)}}
+<h2>{{t "an.by_part_model"}}</h2>
+{{template "lt-table" (dict "Rows" .Data.Extra "Model" true)}}
+{{end}}
+{{define "lt-table"}}
+<table class="table resp"><thead><tr><th>{{t "an.part"}}</th>{{if .Model}}<th>{{t "an.model"}}</th>{{end}}<th class="num">{{t "an.changes"}}</th><th class="num">{{t "an.avg_days"}}</th><th class="num">{{t "an.median_days"}}</th><th class="num">{{t "an.avg_shots"}}</th><th class="num">{{t "an.median_shots"}}</th>{{if not .Model}}<th class="num">{{t "an.active_now"}}</th>{{end}}</tr></thead><tbody>
+{{range .Rows}}<tr><td data-label="{{t "an.part"}}">{{.PartName}}</td>{{if $.Model}}<td data-label="{{t "an.model"}}">{{.Model}}</td>{{end}}
+<td class="num" data-label="{{t "an.changes"}}">{{.Closed}}</td>
+<td class="num" data-label="{{t "an.avg_days"}}">{{if .Closed}}{{.AvgDays}}{{else}}—{{end}}</td><td class="num" data-label="{{t "an.median_days"}}">{{if .Closed}}{{.MedianDays}}{{else}}—{{end}}</td>
+<td class="num" data-label="{{t "an.avg_shots"}}">{{if .ShotSamples}}{{int .AvgShots}}{{else}}—{{end}}</td>
+<td class="num" data-label="{{t "an.median_shots"}}">{{if .ShotSamples}}{{int .MedianShots}} <span class="muted small">({{n "an.observations_n" .ShotSamples}})</span>{{else}}—{{end}}</td>
+{{if not $.Model}}<td class="num" data-label="{{t "an.active_now"}}">{{.ActiveNow}}</td>{{end}}</tr>
+{{else}}<tr><td colspan="8" class="muted">{{t "common.empty"}}</td></tr>{{end}}
+</tbody></table>
+{{end}}

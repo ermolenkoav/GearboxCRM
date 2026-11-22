@@ -1,0 +1,50 @@
+{{define "layout"}}<!doctype html>
+<html lang="{{.Locale}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1e88e5">
+<meta name="htmx-config" content='{"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"422","swap":true},{"code":"409","swap":true},{"code":"[45]..","swap":false,"error":true}],"historyCacheSize":0}'>
+<title>{{if .Title}}{{.Title}} · {{end}}GearboxCRM</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/static/icons/icon-32.png">
+<link rel="apple-touch-icon" href="/static/icons/icon-180.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/static/app.css?v={{.Version}}">
+<script src="/static/htmx.min.js?v=2.0.11" defer></script>
+<script src="/static/app.js?v={{.Version}}" defer></script>
+</head>
+<body hx-boost="true">
+<header class="top">
+  <a class="brand" href="/"><img src="/static/icons/icon-32.png" alt="" width="28" height="28"><span>GearboxCRM</span></a>
+  {{if .User}}
+  <input type="checkbox" id="menu-toggle" class="menu-toggle" aria-label="{{t "nav.menu"}}">
+  <label for="menu-toggle" class="burger" aria-hidden="true"><span></span><span></span><span></span></label>
+  <nav class="nav">
+    <a href="/orders" {{if eq .Nav "orders"}}class="active"{{end}}>{{t "nav.orders"}}</a>
+    <a href="/clients" {{if eq .Nav "clients"}}class="active"{{end}}>{{t "nav.clients"}}</a>
+    <a href="/stock" {{if eq .Nav "stock"}}class="active"{{end}}>{{t "nav.stock"}}</a>
+    <a href="/services" {{if eq .Nav "services"}}class="active"{{end}}>{{t "nav.services"}}</a>
+    <a href="/catalog/parts" {{if eq .Nav "catalog"}}class="active"{{end}}>{{t "nav.catalog"}}</a>
+    <a href="/analytics" {{if eq .Nav "analytics"}}class="active"{{end}}>{{t "nav.analytics"}}</a>
+    {{if .User.IsAdmin}}<a href="/admin/users" {{if eq .Nav "users"}}class="active"{{end}}>{{t "nav.users"}}</a>{{end}}
+    <span class="spacer"></span>
+    {{template "lang" .}}
+    <a href="/profile" class="user {{if eq .Nav "profile"}}active{{end}}" title="{{t "nav.profile"}}">{{.User.DisplayName}}</a>
+    <form method="post" action="/logout" class="inline"><button class="link">{{t "nav.logout"}}</button></form>
+  </nav>
+  {{else}}
+  <span class="spacer"></span>{{template "lang" .}}
+  {{end}}
+</header>
+<main id="main">
+  {{if .Flash}}<div class="flash" role="status">{{.Flash}}</div>{{end}}
+  {{template "content" .}}
+</main>
+<footer class="foot">GearboxCRM {{.Version}}</footer>
+</body>
+</html>{{end}}
+
+{{define "lang"}}<form method="post" action="/locale" class="lang inline">
+  <button name="lang" value="ru" {{if eq .Locale "ru"}}class="on" aria-current="true"{{end}}>RU</button><button name="lang" value="en" {{if eq .Locale "en"}}class="on" aria-current="true"{{end}}>EN</button>
+</form>{{end}}

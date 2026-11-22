@@ -1,0 +1,18 @@
+{{define "content"}}
+{{template "catalog-tabs" .}}
+<form method="post" action="/catalog/models" class="row card">
+  <label class="{{if .Err "manufacturer_id"}}has-error{{end}}"><span>{{t "catalog.manufacturer"}}</span><select name="manufacturer_id" required>{{template "manufacturer-options" (dict "List" .Data.Manufacturers "Selected" 0)}}</select></label>
+  <label class="{{if .Err "name"}}has-error{{end}}"><span>{{t "catalog.model_name"}}</span><input name="name" placeholder="TGM R5S ETU" required>{{template "err" (.Err "name")}}</label>
+  <button class="btn shrink">+ {{t "common.add"}}</button>
+</form>
+<input type="search" name="q" value="{{.Query.Get "q"}}" placeholder="{{t "common.search"}}" hx-get="/catalog/models" hx-trigger="input changed delay:300ms" hx-target="#catalog-rows" style="margin-bottom:.8rem">
+<div id="catalog-rows">{{template "rows" .}}</div>
+{{end}}
+{{define "rows"}}
+<table class="table"><thead><tr><th>{{t "catalog.manufacturer"}}</th><th>{{t "catalog.model_name"}}</th></tr></thead><tbody>
+{{range .Data.Models}}<tr><td>{{.ManufacturerName}}</td><td>
+  {{if $.User.IsAdmin}}<form method="post" action="/catalog/models/{{.ID}}" class="row"><input type="hidden" name="manufacturer_id" value="{{.ManufacturerID}}"><input name="name" value="{{.Name}}"><button class="btn sm ghost shrink">✓</button>
+  <button class="btn sm ghost shrink" formaction="/catalog/models/{{.ID}}/delete" data-confirm="{{t "common.delete_confirm"}}">×</button></form>{{else}}{{.Name}}{{end}}
+</td></tr>{{else}}<tr><td colspan="2" class="muted">{{t "common.empty"}}</td></tr>{{end}}
+</tbody></table>
+{{end}}

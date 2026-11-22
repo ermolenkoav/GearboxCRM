@@ -1,0 +1,17 @@
+{{define "content"}}
+{{$c := .Data.Client}}
+<h1>{{.Title}}</h1>
+{{with .Data.Duplicate}}<div class="alert">{{t "clients.duplicate"}} <a href="/clients/{{.ID}}">{{.FullName}} ({{.Phone}})</a></div>{{end}}
+<form method="post" action="{{if $c.ID}}/clients/{{$c.ID}}{{else}}/clients{{end}}" class="stack card" style="max-width:640px">
+  <div class="row">
+    <label class="{{if .Err "first_name"}}has-error{{end}}"><span>{{t "clients.first_name"}} *</span><input name="first_name" value="{{$c.FirstName}}" required>{{template "err" (.Err "first_name")}}</label>
+    <label><span>{{t "clients.last_name"}}</span><input name="last_name" value="{{$c.LastName}}"></label>
+  </div>
+  <div class="row">
+    <label class="{{if .Err "phone"}}has-error{{end}}"><span>{{t "clients.phone"}} *</span><input name="phone" type="tel" value="{{$c.Phone}}" required placeholder="+7 900 000-00-00">{{template "err" (.Err "phone")}}</label>
+    <label><span>{{t "clients.team"}}</span><input name="team" value="{{$c.Team}}"></label>
+  </div>
+  <label><span>{{t "clients.info"}}</span><textarea name="info">{{$c.Info}}</textarea></label>
+  <div class="actions"><button class="btn">{{t "common.save"}}</button><a href="{{if $c.ID}}/clients/{{$c.ID}}{{else}}/clients{{end}}">{{t "common.cancel"}}</a></div>
+</form>
+{{end}}

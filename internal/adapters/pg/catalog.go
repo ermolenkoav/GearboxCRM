@@ -1,0 +1,124 @@
+package pg
+
+import (
+	"context"
+
+	"gearboxcrm/internal/adapters/pg/db"
+	"gearboxcrm/internal/app"
+	"gearboxcrm/internal/domain"
+)
+
+// Catalog implements app.CatalogRepo (shared dictionaries).
+type Catalog struct{ *DB }
+
+func (r Catalog) ListManufacturers(ctx context.Context, q string) ([]domain.Manufacturer, error) {
+	rs, err := r.q(ctx).ListManufacturers(ctx, q)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	out := make([]domain.Manufacturer, len(rs))
+	for i, m := range rs {
+		out[i] = domain.Manufacturer{ID: m.ID, Name: m.Name}
+	}
+	return out, nil
+}
+
+func (r Catalog) CreateManufacturer(ctx context.Context, name string) (domain.Manufacturer, error) {
+	m, err := r.q(ctx).CreateManufacturer(ctx, name)
+	return domain.Manufacturer{ID: m.ID, Name: m.Name}, mapErr(err)
+}
+
+func (r Catalog) RenameManufacturer(ctx context.Context, id int64, name string) error {
+	return rows(r.q(ctx).RenameManufacturer(ctx, db.RenameManufacturerParams{ID: id, Name: name}))
+}
+
+func (r Catalog) DeleteManufacturer(ctx context.Context, id int64) error {
+	return rows(r.q(ctx).DeleteManufacturer(ctx, id))
+}
+
+func (r Catalog) ListModels(ctx context.Context, q string, limit int) ([]domain.DeviceModel, error) {
+	rs, err := r.q(ctx).ListModels(ctx, db.ListModelsParams{Q: q, Lim: int32(limit)})
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	out := make([]domain.DeviceModel, len(rs))
+	for i, m := range rs {
+		out[i] = domain.DeviceModel{ID: m.ID, ManufacturerID: m.ManufacturerID, ManufacturerName: m.ManufacturerName, Name: m.Name}
+	}
+	return out, nil
+}
+
+func (r Catalog) ModelByID(ctx context.Context, id int64) (domain.DeviceModel, error) {
+	m, err := r.q(ctx).ModelByID(ctx, id)
+	return domain.DeviceModel{ID: m.ID, ManufacturerID: m.ManufacturerID, ManufacturerName: m.ManufacturerName, Name: m.Name}, mapErr(err)
+}
+
+func (r Catalog) CreateModel(ctx context.Context, manufacturerID int64, name string) (domain.DeviceModel, error) {
+	id, err := r.q(ctx).CreateModel(ctx, db.CreateModelParams{ManufacturerID: manufacturerID, Name: name})
+	if err != nil {
+		return domain.DeviceModel{}, mapErr(err)
+	}
+	return r.ModelByID(ctx, id)
+}
+
+func (r Catalog) UpdateModel(ctx context.Context, id, manufacturerID int64, name string) error {
+	return rows(r.q(ctx).UpdateModel(ctx, db.UpdateModelParams{ID: id, ManufacturerID: manufacturerID, Name: name}))
+}
+
+func (r Catalog) DeleteModel(ctx context.Context, id int64) error {
+	return rows(r.q(ctx).DeleteModel(ctx, id))
+}
+
+func (r Catalog) ListCategories(ctx context.Context) ([]domain.PartCategory, error) {
+	rs, err := r.q(ctx).ListCategories(ctx)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	out := make([]domain.PartCategory, len(rs))
+	for i, c := range rs {
+		out[i] = domain.PartCategory{Code: c.Code, NameRU: c.NameRu, NameEN: c.NameEn}
+	}
+	return out, nil
+}
+
+func (r Catalog) SaveCategory(ctx context.Context, c domain.PartCategory) error {
+	return mapErr(r.q(ctx).SaveCategory(ctx, db.SaveCategoryParams{Code: c.Code, NameRu: c.NameRU, NameEn: c.NameEN}))
+}
+
+func (r Catalog) ListParts(ctx context.Context, f app.PartFilter) ([]domain.Part, error) {
+	rs, err := r.q(ctx).ListParts(ctx, db.ListPartsParams{Q: f.Q, Kind: string(f.Kind), Category: f.Category, Lim: int32(f.Limit)})
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	out := make([]domain.Part, len(rs))
+	for i, p := range rs {
+		out[i] = part(p.ID, p.ManufacturerID, p.ManufacturerName, p.Name, p.Kind, p.CategoryCode, p.Unit, p.Comment)
+	}
+	return out, nil
+}
+
+func (r Catalog) PartByID(ctx context.Context, id int64) (domain.Part, error) {
+	p, err := r.q(ctx).PartByID(ctx, id)
+	if err != nil {
+		return domain.Part{}, mapErr(err)
+	}
+	return part(p.ID, p.ManufacturerID, p.ManufacturerName, p.Name, p.Kind, p.CategoryCode, p.Unit, p.Comment), nil
+}
+
+func (r Catalog) CreatePart(ctx context.Context, p domain.Part) (domain.Part, error) {
+	id, err := r.q(ctx).CreatePart(ctx, db.CreatePartParams{ManufacturerID: p.ManufacturerID, Name: p.Name, Kind: string(p.Kind),
+		CategoryCode: p.CategoryCode, Unit: string(p.Unit), Comment: p.Comment})
+	if err != nil {
+		return p, mapErr(err)
+	}
+	return r.PartByID(ctx, id)
+}
+
+func (r Catalog) UpdatePart(ctx context.Context, p domain.Part) error {
+	return rows(r.q(ctx).UpdatePart(ctx, db.UpdatePartParams{ID: p.ID, ManufacturerID: p.ManufacturerID, Name: p.Name,
+		Kind: string(p.Kind), CategoryCode: p.CategoryCode, Unit: string(p.Unit), Comment: p.Comment}))
+}
+
+func (r Catalog) DeletePart(ctx context.Context, id int64) error {
+	return rows(r.q(ctx).DeletePart(ctx, id))
+}

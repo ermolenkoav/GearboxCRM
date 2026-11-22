@@ -1,0 +1,76 @@
+package domain
+
+import "strings"
+
+type Manufacturer struct {
+	ID   int64
+	Name string
+}
+
+type DeviceModel struct {
+	ID               int64
+	ManufacturerID   int64
+	ManufacturerName string
+	Name             string
+}
+
+// Title is "G&G TGM R5S ETU".
+func (m DeviceModel) Title() string { return strings.TrimSpace(m.ManufacturerName + " " + m.Name) }
+
+type PartCategory struct {
+	Code   string
+	NameRU string
+	NameEN string
+}
+
+func (c PartCategory) Name(locale string) string {
+	if locale == "en" {
+		return c.NameEN
+	}
+	return c.NameRU
+}
+
+type PartKind string
+
+const (
+	KindComponent  PartKind = "component"
+	KindConsumable PartKind = "consumable"
+)
+
+type Part struct {
+	ID               int64
+	ManufacturerID   *int64
+	ManufacturerName string
+	Name             string
+	Kind             PartKind
+	CategoryCode     *string
+	Unit             Unit
+	Comment          string
+}
+
+func (p Part) Title() string { return strings.TrimSpace(p.ManufacturerName + " " + p.Name) }
+
+func (p *Part) Normalize() {
+	p.Name = strings.TrimSpace(p.Name)
+	p.Comment = strings.TrimSpace(p.Comment)
+	if p.Kind == KindConsumable {
+		p.CategoryCode = nil
+	}
+}
+
+func (p Part) Validate() error {
+	fe := FieldErrors{}
+	if p.Name == "" {
+		fe.Add("name", "err.required")
+	}
+	if p.Kind != KindComponent && p.Kind != KindConsumable {
+		fe.Add("kind", "err.required")
+	}
+	if p.Kind == KindComponent && (p.CategoryCode == nil || *p.CategoryCode == "") {
+		fe.Add("category", "err.required")
+	}
+	if !p.Unit.Valid() {
+		fe.Add("unit", "err.required")
+	}
+	return fe.Err()
+}

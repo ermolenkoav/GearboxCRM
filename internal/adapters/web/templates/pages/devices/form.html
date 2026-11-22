@@ -1,0 +1,16 @@
+{{define "content"}}
+{{$d := .Data.Device}}
+<h1>{{.Title}}</h1>
+<p class="muted">{{t "orders.client"}}: <a href="/clients/{{.Data.Client.ID}}">{{.Data.Client.FullName}}</a></p>
+<form method="post" action="{{if $d.ID}}/devices/{{$d.ID}}{{else}}/clients/{{.Data.Client.ID}}/devices{{end}}" class="stack card" style="max-width:640px">
+  <label class="{{if .Err "model_id"}}has-error{{end}}"><span>{{t "devices.model"}} *</span>
+    <select name="model_id" required><option value="">—</option>{{range .Data.Models}}<option value="{{.ID}}" {{if eq .ID $d.ModelID}}selected{{end}}>{{.Title}}</option>{{end}}</select>
+    {{template "err" (.Err "model_id")}}<small class="muted">{{t "devices.model_missing"}} <a href="/catalog/models">{{t "nav.catalog"}}</a></small></label>
+  <div class="row">
+    <label><span>{{t "devices.serial"}}</span><input name="serial" value="{{$d.Serial}}"></label>
+    <label><span>{{t "devices.label"}}</span><input name="label" value="{{$d.Label}}" placeholder="{{t "devices.label_hint"}}"></label>
+  </div>
+  <label><span>{{t "devices.notes"}}</span><textarea name="notes">{{$d.Notes}}</textarea></label>
+  <div class="actions"><button class="btn">{{t "common.save"}}</button></div>
+</form>
+{{end}}

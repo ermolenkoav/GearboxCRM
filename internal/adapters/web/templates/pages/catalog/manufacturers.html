@@ -1,0 +1,13 @@
+{{define "content"}}
+{{template "catalog-tabs" .}}
+<form method="post" action="/catalog/manufacturers" class="row card">
+  <label class="{{if .Err "name"}}has-error{{end}}"><span>{{t "catalog.manufacturer"}}</span><input name="name" required>{{template "err" (.Err "name")}}</label>
+  <button class="btn shrink">+ {{t "common.add"}}</button>
+</form>
+<table class="table"><tbody>
+{{range .Data.Manufacturers}}<tr><td>
+  {{if $.User.IsAdmin}}<form method="post" action="/catalog/manufacturers/{{.ID}}" class="row"><input name="name" value="{{.Name}}"><button class="btn sm ghost shrink">✓</button>
+  <button class="btn sm ghost shrink" formaction="/catalog/manufacturers/{{.ID}}/delete" data-confirm="{{t "common.delete_confirm"}}">×</button></form>{{else}}{{.Name}}{{end}}
+</td></tr>{{end}}
+</tbody></table>
+{{end}}

@@ -1,0 +1,62 @@
+{{define "content"}}
+{{$d := .Data}}
+<h1>{{t "orders.new"}}</h1>
+<form method="post" action="/orders" class="stack">
+<div class="grid g2">
+  <div class="card">
+    <h2>{{t "orders.client"}}</h2>
+    {{if $d.Client}}
+      <input type="hidden" name="client_id" value="{{$d.Client.ID}}">
+      <p><b>{{$d.Client.FullName}}</b> · {{$d.Client.Phone}} <a class="small" href="/orders/new">{{t "orders.change_client"}}</a></p>
+    {{else}}
+      <label><span>{{t "orders.find_client"}}</span><input type="search" name="client_q" placeholder="{{t "clients.search"}}" autocomplete="off"
+        hx-get="/lookup/clients" hx-trigger="input changed delay:300ms" hx-target="#client-results"></label>
+      <div id="client-results" class="results"></div>
+      <details {{if .Errors}}open{{end}} {{if not .Form.client_q}}{{end}}><summary>{{t "orders.or_new_client"}}</summary>
+        <div class="row" style="margin-top:.5rem">
+          <label class="{{if .Err "client_first_name"}}has-error{{end}}"><span>{{t "clients.first_name"}} *</span><input name="client_first_name" value="{{.Val "client_first_name"}}">{{template "err" (.Err "client_first_name")}}</label>
+          <label><span>{{t "clients.last_name"}}</span><input name="client_last_name" value="{{.Val "client_last_name"}}"></label>
+        </div>
+        <div class="row">
+          <label class="{{if .Err "client_phone"}}has-error{{end}}"><span>{{t "clients.phone"}} *</span><input type="tel" name="client_phone" value="{{.Val "client_phone"}}">{{template "err" (.Err "client_phone")}}</label>
+          <label><span>{{t "clients.team"}}</span><input name="client_team" value="{{.Val "client_team"}}"></label>
+        </div>
+      </details>
+      {{template "err" (.Err "client_id")}}
+    {{end}}
+    <h2>{{t "orders.device"}}</h2>
+    <div id="device-choice">{{template "device-choice" .}}</div>
+  </div>
+  <div class="card">
+    <h2>{{t "orders.intake"}}</h2>
+    <label class="{{if .Err "received_on"}}has-error{{end}}"><span>{{t "orders.received"}}</span><input type="date" name="received_on" value="{{or (.Val "received_on") $d.Today}}" required></label>
+    <label><span>{{t "orders.complaint"}}</span><textarea name="complaint">{{.Val "complaint"}}</textarea></label>
+    <div class="row">
+      <label class="{{if .Err "speed_before"}}has-error{{end}}"><span>{{t "orders.speed_before"}}</span>{{template "speed-input" (dict "name" "speed_before" "value" (.Val "speed_before"))}}{{template "err" (.Err "speed_before")}}</label>
+      <label class="shrink {{if .Err "bb_mass_g"}}has-error{{end}}"><span>{{t "orders.bb_mass"}}</span><input name="bb_mass_g" value="{{or (.Val "bb_mass_g") "0.20"}}" inputmode="decimal" class="qty-in">{{template "err" (.Err "bb_mass_g")}}</label>
+    </div>
+    <label class="{{if .Err "shots"}}has-error{{end}}"><span>{{t "orders.shots_question"}}</span><input name="shots" inputmode="numeric" value="{{.Val "shots"}}" placeholder="{{t "orders.shots_hint"}}">{{template "err" (.Err "shots")}}</label>
+  </div>
+</div>
+<button class="btn">{{t "orders.accept"}}</button>
+</form>
+{{end}}
+
+{{define "client-results"}}{{range .Data.Items}}
+<label><input type="radio" name="client_id" value="{{.ID}}" hx-get="/lookup/devices?client_id={{.ID}}" hx-target="#device-choice" hx-trigger="change">
+  <span><b>{{.FullName}}</b> · {{.Phone}}{{if .Team}} · {{.Team}}{{end}}</span></label>
+{{end}}{{end}}
+
+{{define "device-choice"}}
+{{$d := .Data}}
+{{range $d.Devices}}<label class="results"><input type="radio" name="device_id" value="{{.ID}}"> <span>{{.Title}}{{if .Serial}} · № {{.Serial}}{{end}}</span></label>{{end}}
+{{if $d.Devices}}<label class="results"><input type="radio" name="device_id" value="0" checked> <span>{{t "orders.new_device"}}</span></label>{{end}}
+<div class="row" style="margin-top:.5rem">
+  <label class="{{if .Err "device_model_id"}}has-error{{end}}"><span>{{t "devices.model"}}</span>
+    <select name="device_model_id"><option value="">—</option>{{range $d.Models}}<option value="{{.ID}}" {{if eq (print .ID) ($.Val "device_model_id")}}selected{{end}}>{{.Title}}</option>{{end}}</select>
+    {{template "err" (.Err "device_model_id")}}</label>
+  <label class="shrink"><span>{{t "devices.serial"}}</span><input name="device_serial" value="{{.Val "device_serial"}}"></label>
+</div>
+{{template "err" (.Err "device_id")}}
+{{if not $d.Models}}{{if $d.ClientID}}{{else}}<small class="muted">{{t "devices.model_missing"}} <a href="/catalog/models">{{t "nav.catalog"}}</a></small>{{end}}{{end}}
+{{end}}

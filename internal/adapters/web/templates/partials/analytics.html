@@ -1,0 +1,16 @@
+{{define "an-tabs"}}
+<div class="head"><h1>{{t "analytics.title"}}</h1>
+  {{if ne .Data.Tab "lifetimes"}}{{if ne .Data.Tab "forecast"}}
+  <form method="get" action="{{.Path}}" class="shrink" hx-get="{{.Path}}" hx-trigger="change" hx-target="body" hx-push-url="true"><select name="year" aria-label="{{t "an.year"}}">{{range .Data.Years}}<option {{if eq . $.Data.Year}}selected{{end}}>{{.}}</option>{{end}}</select></form>
+  {{end}}{{end}}
+  <a class="btn ghost sm" href="{{query .Query "format" "csv"}}" hx-boost="false">CSV</a>
+</div>
+<div class="tabs">
+  <a href="/analytics?year={{.Data.Year}}" {{if eq .Data.Tab "finance"}}class="on"{{end}}>{{t "an.finance"}}</a>
+  <a href="/analytics/parts?year={{.Data.Year}}" {{if eq .Data.Tab "parts"}}class="on"{{end}}>{{t "an.parts"}}</a>
+  <a href="/analytics/clients?year={{.Data.Year}}" {{if eq .Data.Tab "clients"}}class="on"{{end}}>{{t "an.clients"}}</a>
+  <a href="/analytics/devices?year={{.Data.Year}}" {{if eq .Data.Tab "devices"}}class="on"{{end}}>{{t "an.devices_tab"}}</a>
+  <a href="/analytics/lifetimes" {{if eq .Data.Tab "lifetimes"}}class="on"{{end}}>{{t "an.lifetimes"}}</a>
+  <a href="/analytics/forecast" {{if eq .Data.Tab "forecast"}}class="on"{{end}}>{{t "an.forecast"}}</a>
+</div>
+{{end}}

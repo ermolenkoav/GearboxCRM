@@ -1,0 +1,14 @@
+{{define "content"}}
+{{template "catalog-tabs" .}}
+<table class="table"><thead><tr><th>{{t "catalog.code"}}</th><th>Русский</th><th>English</th><th></th></tr></thead><tbody>
+{{range .Data.Categories}}<tr>{{if $.User.IsAdmin}}<td colspan="4"><form method="post" action="/catalog/categories" class="row">
+  <input name="code" value="{{.Code}}" readonly class="shrink" style="width:10rem"><input name="name_ru" value="{{.NameRU}}"><input name="name_en" value="{{.NameEN}}"><button class="btn sm ghost shrink">✓</button></form></td>
+  {{else}}<td>{{.Code}}</td><td>{{.NameRU}}</td><td>{{.NameEN}}</td><td></td>{{end}}</tr>{{end}}
+</tbody></table>
+{{if .User.IsAdmin}}
+<form method="post" action="/catalog/categories" class="row card" style="margin-top:1rem">
+  <label class="shrink {{if .Err "code"}}has-error{{end}}"><span>{{t "catalog.code"}}</span><input name="code" pattern="[a-z0-9_]+" required></label>
+  <label><span>Русский</span><input name="name_ru" required></label><label><span>English</span><input name="name_en" required></label>
+  <button class="btn shrink">+ {{t "common.add"}}</button>
+</form>{{end}}
+{{end}}

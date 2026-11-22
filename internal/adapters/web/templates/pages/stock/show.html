@@ -1,0 +1,38 @@
+{{define "content"}}
+{{$it := .Data.Item}}{{$u := $it.Part.Unit}}
+<div class="head"><h1>{{$it.Part.Title}}</h1><a class="btn" href="/stock/receive?part_id={{$it.PartID}}">+ {{t "stock.receive"}}</a></div>
+<div class="grid g4" style="margin-bottom:1rem">
+  <div class="kpi"><span>{{t "stock.on_hand"}}</span><b class="{{if $it.BelowMin}}warn{{end}}">{{qty $it.OnHand $u}}</b></div>
+  <div class="kpi"><span>{{t "stock.value"}}</span><b>{{money $it.Value}}</b></div>
+  <div class="kpi"><span>{{t "stock.sale_price"}}</span><b>{{money $it.SalePrice}}</b></div>
+  <div class="kpi"><span>{{t "catalog.kind"}}</span><b style="font-size:1rem">{{t (print "kind." $it.Part.Kind)}}{{if $it.Part.CategoryCode}} · {{category $it.Part.CategoryCode .Data.CatMap}}{{end}}</b></div>
+</div>
+<div class="grid g2">
+  <form method="post" action="/stock/{{$it.PartID}}" class="card stack">
+    <h3>{{t "stock.settings"}}</h3>
+    <div class="row">
+      <label class="{{if .Err "sale_price"}}has-error{{end}}"><span>{{t "stock.sale_price"}}</span><input name="sale_price" value="{{moneyIn $it.SalePrice}}" inputmode="decimal">{{template "err" (.Err "sale_price")}}</label>
+      <label><span>{{t "stock.min"}} ({{t (print "unit." $u)}})</span><input name="min_qty" value="{{qtyIn $it.MinQty}}" inputmode="decimal"></label>
+    </div>
+    <button class="btn">{{t "common.save"}}</button>
+  </form>
+  <form method="post" action="/stock/{{$it.PartID}}/writeoff" class="card stack" data-confirm="{{t "stock.writeoff_confirm"}}">
+    <h3>{{t "stock.writeoff"}}</h3>
+    <div class="row">
+      <label class="shrink {{if .Err "wo_qty"}}has-error{{end}}"><span>{{t "stock.qty"}}</span><input name="wo_qty" class="qty-in" inputmode="decimal">{{template "err" (.Err "wo_qty")}}</label>
+      <label class="{{if .Err "reason"}}has-error{{end}}"><span>{{t "stock.reason"}}</span><input name="reason" placeholder="{{t "stock.reason_hint"}}">{{template "err" (.Err "reason")}}</label>
+    </div>
+    <button class="btn ghost">{{t "stock.writeoff"}}</button>
+  </form>
+</div>
+<h2>{{t "stock.lots"}}</h2>
+<table class="table resp"><thead><tr><th>{{t "stock.received_on"}}</th><th class="num">{{t "stock.received"}}</th><th class="num">{{t "stock.left"}}</th><th class="num">{{t "stock.unit_cost"}}</th><th>{{t "stock.supplier"}}</th><th>{{t "stock.note"}}</th></tr></thead><tbody>
+{{range .Data.Lots}}<tr class="{{if not .QtyLeft}}muted{{end}}"><td data-label="{{t "stock.received_on"}}">{{date .ReceivedOn}}</td><td class="num" data-label="{{t "stock.received"}}">{{qty .QtyReceived $u}}</td><td class="num" data-label="{{t "stock.left"}}">{{qty .QtyLeft $u}}</td>
+<td class="num" data-label="{{t "stock.unit_cost"}}">{{money .UnitCost}}</td><td data-label="{{t "stock.supplier"}}">{{.Supplier}}</td><td data-label="{{t "stock.note"}}">{{.Note}}</td></tr>{{else}}<tr><td colspan="6" class="muted">{{t "common.empty"}}</td></tr>{{end}}
+</tbody></table>
+<h2>{{t "stock.moves"}}</h2>
+<table class="table resp small"><thead><tr><th>{{t "stock.when"}}</th><th>{{t "stock.move"}}</th><th class="num">{{t "stock.qty"}}</th><th class="num">{{t "stock.unit_cost"}}</th><th>{{t "stock.reason"}}</th></tr></thead><tbody>
+{{range .Data.Moves}}<tr><td data-label="{{t "stock.when"}}">{{datetime .At}}</td><td data-label="{{t "stock.move"}}">{{t (print "move." .Kind)}}</td><td class="num {{if lt .Qty 0}}bad{{else}}ok{{end}}" data-label="{{t "stock.qty"}}">{{qty .Qty $u}}</td>
+<td class="num" data-label="{{t "stock.unit_cost"}}">{{money .UnitCost}}</td><td data-label="{{t "stock.reason"}}">{{.Reason}}</td></tr>{{else}}<tr><td colspan="5" class="muted">{{t "common.empty"}}</td></tr>{{end}}
+</tbody></table>
+{{end}}

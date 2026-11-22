@@ -1,0 +1,19 @@
+{{define "content"}}
+<h1>{{t "stock.receive"}}</h1>
+<form method="post" action="/stock/receive" class="stack card" style="max-width:640px">
+  <label class="{{if .Err "part_id"}}has-error{{end}}"><span>{{t "stock.part"}} *</span>
+    <select name="part_id" required><option value="">—</option>{{range .Data.Parts}}<option value="{{.ID}}" {{if eq .ID $.Data.PartID}}selected{{end}}>{{.Title}} ({{t (print "unit." .Unit)}})</option>{{end}}</select>
+    {{template "err" (.Err "part_id")}}<small class="muted">{{t "stock.no_part"}} <a href="/catalog/parts/new">{{t "catalog.new_part"}}</a></small></label>
+  <div class="row">
+    <label class="{{if .Err "qty"}}has-error{{end}}"><span>{{t "stock.qty"}} *</span><input name="qty" value="{{.Val "qty"}}" inputmode="decimal" required>{{template "err" (.Err "qty")}}</label>
+    <label class="{{if .Err "unit_cost"}}has-error{{end}}"><span>{{t "stock.unit_cost"}} *</span><input name="unit_cost" value="{{.Val "unit_cost"}}" inputmode="decimal" required>{{template "err" (.Err "unit_cost")}}</label>
+    <label><span>{{t "stock.sale_price"}}</span><input name="sale_price" value="{{.Val "sale_price"}}" inputmode="decimal" placeholder="{{t "stock.keep"}}"></label>
+  </div>
+  <div class="row">
+    <label><span>{{t "stock.received_on"}}</span><input type="date" name="received_on" value="{{or (.Val "received_on") .Data.Today}}"></label>
+    <label><span>{{t "stock.supplier"}}</span><input name="supplier" value="{{.Val "supplier"}}"></label>
+  </div>
+  <label><span>{{t "stock.note"}}</span><input name="note" value="{{.Val "note"}}"></label>
+  <div class="actions"><button class="btn">{{t "stock.receive"}}</button></div>
+</form>
+{{end}}

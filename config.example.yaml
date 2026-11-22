@@ -1,0 +1,15 @@
+# Copy to config.yaml (optional — defaults suit local development). Every key has a GB_* env override.
+env: dev                      # dev | prod (prod: JSON logs, strict templates off)
+addr: 127.0.0.1:8090          # HTTP listen address (without TLS)
+ops_addr: ""                  # prod: 127.0.0.1:9100 for /metrics, /healthz, /readyz; empty — served on addr
+timezone: Europe/Moscow       # report calendar
+database:
+  url: postgres://gearboxcrm:gearboxcrm@127.0.0.1:5434/gearboxcrm?sslmode=disable
+  max_conns: 5
+session:
+  idle_ttl: 168h
+  absolute_ttl: 720h
+tls:                          # set domain to enable Let's Encrypt on :443 (+ redirect on :80)
+  domain: ""
+  email: ""
+  cache_dir: /var/lib/gearboxcrm/acme

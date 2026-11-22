@@ -1,0 +1,13 @@
+{{define "content"}}
+<div class="head"><h1>{{t "services.title"}}</h1><a class="btn" href="/services/new">+ {{t "services.new"}}</a></div>
+<p class="muted">{{t "services.hint"}}</p>
+<table class="table resp"><thead><tr><th>{{t "services.name"}}</th><th>{{t "services.consumables"}}</th><th class="num">{{t "stock.sale_price"}}</th><th class="num">{{t "services.std_cost"}}</th><th class="num">{{t "services.std_profit"}}</th></tr></thead><tbody>
+{{range .Data}}<tr class="{{if not .Active}}muted{{end}}">
+  <td data-label="{{t "services.name"}}"><a href="/services/{{.ID}}">{{.Name}}</a>{{if not .Active}} <span class="badge">{{t "services.inactive"}}</span>{{end}}</td>
+  <td data-label="{{t "services.consumables"}}" class="small">{{range $i, $it := .Items}}{{if $i}}, {{end}}{{$it.PartName}} {{qty $it.Qty $it.Unit}}{{end}}</td>
+  <td class="num" data-label="{{t "stock.sale_price"}}">{{money .SalePrice}}</td>
+  <td class="num" data-label="{{t "services.std_cost"}}">{{money .StdCost}}{{if not .CostFull}} <span class="warn" title="{{t "services.cost_partial"}}">*</span>{{end}}</td>
+  <td class="num" data-label="{{t "services.std_profit"}}">{{money .StdProfit}}</td>
+</tr>{{else}}<tr><td colspan="5" class="muted">{{t "common.empty"}}</td></tr>{{end}}
+</tbody></table>
+{{end}}

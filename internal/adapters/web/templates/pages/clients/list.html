@@ -1,0 +1,16 @@
+{{define "content"}}
+<div class="head"><h1>{{t "clients.title"}}</h1><a class="btn" href="/clients/new">+ {{t "clients.new"}}</a></div>
+<input type="search" name="q" value="{{.Query.Get "q"}}" placeholder="{{t "clients.search"}}" aria-label="{{t "clients.search"}}"
+  hx-get="/clients" hx-trigger="input changed delay:300ms, search" hx-target="#client-rows" hx-push-url="true" style="margin-bottom:.8rem">
+<div id="client-rows">{{template "rows" .}}</div>
+{{end}}
+{{define "rows"}}
+<table class="table resp"><thead><tr><th>{{t "clients.name"}}</th><th>{{t "clients.phone"}}</th><th>{{t "clients.team"}}</th><th class="num">{{t "clients.devices"}}</th><th class="num">{{t "clients.orders"}}</th><th>{{t "clients.last_visit"}}</th></tr></thead><tbody>
+{{range .Data.Items}}<tr>
+  <td data-label="{{t "clients.name"}}"><a href="/clients/{{.ID}}">{{.FullName}}</a></td><td data-label="{{t "clients.phone"}}">{{.Phone}}</td><td data-label="{{t "clients.team"}}">{{.Team}}</td>
+  <td class="num" data-label="{{t "clients.devices"}}">{{.Devices}}</td><td class="num" data-label="{{t "clients.orders"}}">{{.Orders}}</td><td data-label="{{t "clients.last_visit"}}">{{date .LastVisit}}</td>
+</tr>{{else}}<tr><td colspan="6" class="muted">{{t "common.empty"}}</td></tr>{{end}}
+</tbody></table>
+<p class="muted small">{{n "clients.count" .Data.Total}}</p>
+{{template "pager" (dict "P" .Data "Q" .Query)}}
+{{end}}

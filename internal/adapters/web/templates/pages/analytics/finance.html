@@ -1,0 +1,29 @@
+{{define "content"}}
+{{template "an-tabs" .}}
+{{$r := .Data.Report}}{{$max := .Data.Max}}
+<div class="grid g4" style="margin-bottom:1rem">
+  <div class="kpi"><span>{{t "an.revenue"}} {{$r.Year}}</span><b>{{money $r.Total.Revenue}}</b><span>{{$r.Year | add -1}}: {{money $r.Prev.Revenue}}</span></div>
+  <div class="kpi"><span>{{t "an.expenses"}}</span><b>{{money $r.Total.Expenses}}</b><span>{{t "an.writeoffs"}}: {{money $r.Total.WriteOffs}}</span></div>
+  <div class="kpi"><span>{{t "an.profit"}}</span><b class="ok">{{money $r.Total.Profit}}</b><span>{{t "an.margin"}}: {{pct $r.Total.MarginPct}}</span></div>
+  <div class="kpi"><span>{{t "an.orders"}}</span><b>{{$r.Total.Orders}}</b><span>{{t "an.avg_check"}}: {{money $r.Total.AvgCheck}}</span></div>
+</div>
+<div class="card">
+<svg class="chart" viewBox="0 0 600 200" role="img" aria-label="{{t "an.chart"}}">
+  <line x1="10" y1="170" x2="595" y2="170" stroke="#dfe6ee"/>
+  {{range financeChart $r.Months}}
+  <rect x="{{.X}}" y="{{.RevY}}" width="32" height="{{.RevH}}" rx="3" fill="#90caf9"><title>{{t "an.revenue"}}</title></rect>
+  <rect x="{{.X}}" y="{{.ProfY}}" width="32" height="{{.ProfH}}" rx="3" fill="#1e88e5"><title>{{t "an.profit"}}</title></rect>
+  <text x="{{.LabelX}}" y="186" text-anchor="middle">{{monthShort .Month}}</text>
+  {{end}}
+</svg>
+<p class="small muted"><span style="color:#90caf9">■</span> {{t "an.revenue"}} &nbsp; <span style="color:#1e88e5">■</span> {{t "an.profit"}}</p>
+</div>
+<table class="table resp"><thead><tr><th>{{t "an.month"}}</th><th class="num">{{t "an.orders"}}</th><th class="num">{{t "an.revenue"}}</th><th></th><th class="num">{{t "an.cost"}}</th><th class="num">{{t "an.writeoffs"}}</th><th class="num">{{t "an.profit"}}</th><th class="num">{{t "an.margin"}}</th></tr></thead><tbody>
+{{range $r.Months}}<tr>
+  <td data-label="{{t "an.month"}}">{{month .Month}}</td><td class="num" data-label="{{t "an.orders"}}">{{.Orders}}</td><td class="num" data-label="{{t "an.revenue"}}">{{money .Revenue}}</td>
+  <td style="width:20%"><div class="bar"><i style="width:{{bar .Revenue $max}}%"></i></div></td>
+  <td class="num" data-label="{{t "an.cost"}}">{{money .Cost}}</td><td class="num" data-label="{{t "an.writeoffs"}}">{{money .WriteOffs}}</td>
+  <td class="num ok" data-label="{{t "an.profit"}}">{{money .Profit}}</td><td class="num" data-label="{{t "an.margin"}}">{{pct .MarginPct}}</td>
+</tr>{{end}}
+</tbody><tfoot><tr><td>{{t "an.total"}}</td><td class="num">{{$r.Total.Orders}}</td><td class="num">{{money $r.Total.Revenue}}</td><td></td><td class="num">{{money $r.Total.Cost}}</td><td class="num">{{money $r.Total.WriteOffs}}</td><td class="num">{{money $r.Total.Profit}}</td><td class="num">{{pct $r.Total.MarginPct}}</td></tr></tfoot></table>
+{{end}}

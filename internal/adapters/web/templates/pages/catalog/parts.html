@@ -1,0 +1,22 @@
+{{define "content"}}
+{{template "catalog-tabs" .}}
+<div class="row" style="margin-bottom:.8rem">
+  <form class="row" hx-get="/catalog/parts" hx-target="#catalog-rows" hx-trigger="input changed delay:300ms from:input[name=q], change" hx-push-url="true">
+    <label><span>{{t "common.search"}}</span><input type="search" name="q" value="{{.Query.Get "q"}}"></label>
+    <label class="shrink"><span>{{t "catalog.kind"}}</span><select name="kind"><option value="">{{t "common.all"}}</option><option value="component">{{t "kind.component"}}</option><option value="consumable">{{t "kind.consumable"}}</option></select></label>
+    <label class="shrink"><span>{{t "stock.category"}}</span><select name="category"><option value="">{{t "common.all"}}</option>{{range .Data.Categories}}<option value="{{.Code}}">{{catname .}}</option>{{end}}</select></label>
+  </form>
+  <a class="btn shrink" href="/catalog/parts/new">+ {{t "catalog.new_part"}}</a>
+</div>
+<div id="catalog-rows">{{template "rows" .}}</div>
+{{end}}
+{{define "rows"}}
+<table class="table resp"><thead><tr><th>{{t "catalog.name"}}</th><th>{{t "catalog.manufacturer"}}</th><th>{{t "catalog.kind"}}</th><th>{{t "stock.category"}}</th><th>{{t "an.unit"}}</th><th>{{t "catalog.comment"}}</th><th></th></tr></thead><tbody>
+{{range .Data.Parts}}<tr>
+  <td data-label="{{t "catalog.name"}}"><a href="/stock/{{.ID}}">{{.Name}}</a></td><td data-label="{{t "catalog.manufacturer"}}">{{.ManufacturerName}}</td>
+  <td data-label="{{t "catalog.kind"}}">{{t (print "kind." .Kind)}}</td><td data-label="{{t "stock.category"}}">{{category .CategoryCode $.Data.CatMap}}</td>
+  <td data-label="{{t "an.unit"}}">{{t (print "unit." .Unit)}}</td><td data-label="{{t "catalog.comment"}}" class="small">{{.Comment}}</td>
+  <td>{{if $.User.IsAdmin}}<a class="btn sm ghost" href="/catalog/parts/{{.ID}}/edit">{{t "common.edit"}}</a>{{end}}</td>
+</tr>{{else}}<tr><td colspan="7" class="muted">{{t "common.empty"}}</td></tr>{{end}}
+</tbody></table>
+{{end}}

@@ -1,0 +1,49 @@
+{{define "err"}}{{if .}}<small class="error">{{.}}</small>{{end}}{{end}}
+
+{{define "pager"}}{{if gt .P.Pages 1}}
+<nav class="pager">
+  {{if .P.HasPrev}}<a href="{{query .Q "page" (add .P.Page.Number -1)}}">←</a>{{end}}
+  <span>{{.P.Page.Number}} / {{.P.Pages}}</span>
+  {{if .P.HasNext}}<a href="{{query .Q "page" (add .P.Page.Number 1)}}">→</a>{{end}}
+</nav>{{end}}{{end}}
+
+{{define "status-badge"}}<span class="badge st-{{.}}">{{status .}}</span>{{end}}
+
+{{define "speed-input"}}
+<div class="speed">
+  <input name="{{.name}}" inputmode="decimal" value="{{.value}}" placeholder="0">
+  <select name="{{.name}}_unit" aria-label="unit"><option value="mps">{{t "unit.mps"}}</option><option value="fps">fps</option></select>
+</div>{{end}}
+
+{{define "order-rows"}}
+<table class="table">
+  <thead><tr><th>{{t "orders.number_short"}}</th><th>{{t "orders.received"}}</th><th>{{t "orders.client"}}</th><th>{{t "orders.device"}}</th><th>{{t "orders.status"}}</th><th class="num">{{t "an.revenue"}}</th><th class="num">{{t "an.profit"}}</th></tr></thead>
+  <tbody>
+  {{range .}}<tr>
+    <td><a href="/orders/{{.ID}}">{{.Number}}</a></td>
+    <td>{{date .ReceivedOn}}</td>
+    <td><a href="/clients/{{.ClientID}}">{{.ClientName}}</a></td>
+    <td><a href="/devices/{{.DeviceID}}">{{.DeviceTitle}}</a></td>
+    <td>{{template "status-badge" .Status}}</td>
+    <td class="num">{{money .Totals.Revenue}}</td>
+    <td class="num">{{money .Totals.Profit}}</td>
+  </tr>{{else}}<tr><td colspan="7" class="muted">{{t "common.empty"}}</td></tr>{{end}}
+  </tbody>
+</table>{{end}}
+
+{{define "board"}}
+<div class="board">
+  {{range $st := .Open}}
+  <section class="col">
+    <h3>{{status $st}} <span class="count">{{len (index $.Board $st)}}</span></h3>
+    {{range index $.Board $st}}
+    <a class="card order-card" href="/orders/{{.ID}}">
+      <b>{{.Number}}</b> <span class="muted">{{date .ReceivedOn}}</span>
+      <div>{{.ClientName}}</div>
+      <div class="muted">{{.DeviceTitle}}</div>
+      {{if .Complaint}}<div class="small">{{.Complaint}}</div>{{end}}
+    </a>
+    {{else}}<p class="muted small">—</p>{{end}}
+  </section>
+  {{end}}
+</div>{{end}}
