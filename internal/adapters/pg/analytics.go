@@ -140,3 +140,23 @@ func (r Analytics) DailyConsumption(ctx context.Context, s domain.Scope, tz stri
 	}
 	return out, nil
 }
+
+func (r Analytics) ClientSummary(ctx context.Context, s domain.Scope, from, to time.Time) (app.ClientSummary, error) {
+	x, err := r.q(ctx).ClientSummary(ctx, db.ClientSummaryParams{MasterID: s.MasterID, DateFrom: from, DateTo: to})
+	if err != nil {
+		return app.ClientSummary{}, mapErr(err)
+	}
+	return app.ClientSummary{Clients: int(x.Clients), Visits: int(x.Visits), AvgIntervalDays: x.AvgIntervalDays, AvgDevices: x.AvgDevices}, nil
+}
+
+func (r Analytics) DeviceModels(ctx context.Context, s domain.Scope) (map[int64]int64, error) {
+	rs, err := r.q(ctx).DeviceModels(ctx, s.MasterID)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	out := make(map[int64]int64, len(rs))
+	for _, x := range rs {
+		out[x.ID] = x.ModelID
+	}
+	return out, nil
+}

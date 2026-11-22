@@ -215,6 +215,30 @@ func TestOrderFlowFIFOAndResource(t *testing.T) {
 	if rep.Months[2].Revenue != 290000 || rep.Total.Orders != 2 {
 		t.Fatalf("finance %+v", rep.Total)
 	}
+	// client summary: o3 is cancelled → 2 visits (03-01, 06-01), interval 92 days, 1 device
+	cr, err := e.svc.Analytics.Clients(e.ctx, sc, 2026)
+	must(t, err)
+	if sm := cr.Summary; sm.Clients != 1 || sm.Visits != 2 || sm.AvgIntervalDays != 92 || sm.AvgDevices != 1 {
+		t.Fatalf("client summary %+v", sm)
+	}
+	// model's yearly shots as of 2026-09-01: 8000 shots observed over 184 days → ≈15 870/year
+	ms, err := e.svc.Analytics.Models(e.ctx, sc, 2026)
+	must(t, err)
+	if len(ms) != 1 || ms[0].AnnualShots != 15870 || ms[0].AnnualSamples != 1 {
+		t.Fatalf("model stats %+v", ms)
+	}
+	// device card visits carry speeds, shots and works
+	dc2, err := e.svc.Clients.DeviceCard(e.ctx, sc, devID)
+	must(t, err)
+	var first app.OrderRow
+	for _, o := range dc2.Orders {
+		if o.ID == o1 {
+			first = o
+		}
+	}
+	if first.SpeedAfter == nil || *first.SpeedAfter != 120 || first.Shots == nil || *first.Shots != 5000 || first.Works == "" {
+		t.Fatalf("visit row %+v", first)
+	}
 	fc, err := e.svc.Analytics.Forecast(e.ctx, sc, 6)
 	must(t, err)
 	if len(fc) != 2 {

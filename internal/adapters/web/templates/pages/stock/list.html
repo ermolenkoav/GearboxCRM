@@ -4,6 +4,7 @@
   <label><span>{{t "common.search"}}</span><input type="search" name="q" value="{{.Query.Get "q"}}"></label>
   <label class="shrink"><span>{{t "catalog.kind"}}</span><select name="kind"><option value="">{{t "common.all"}}</option><option value="component" {{if eq (.Query.Get "kind") "component"}}selected{{end}}>{{t "kind.component"}}</option><option value="consumable" {{if eq (.Query.Get "kind") "consumable"}}selected{{end}}>{{t "kind.consumable"}}</option></select></label>
   <label class="shrink"><span>{{t "stock.category"}}</span><select name="category"><option value="">{{t "common.all"}}</option>{{range .Data.Categories}}<option value="{{.Code}}" {{if eq .Code ($.Query.Get "category")}}selected{{end}}>{{catname .}}</option>{{end}}</select></label>
+  <label class="shrink"><span>{{t "catalog.manufacturer"}}</span><select name="manufacturer"><option value="">{{t "common.all"}}</option>{{range .Data.Manufacturers}}<option value="{{.ID}}" {{if eq (print .ID) ($.Query.Get "manufacturer")}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
   <label class="shrink"><span>&nbsp;</span><span><input type="checkbox" name="below" value="1" {{if eq (.Query.Get "below") "1"}}checked{{end}}> {{t "stock.below_min"}}</span></label>
 </form>
 <div id="stock-rows">{{template "rows" .}}</div>

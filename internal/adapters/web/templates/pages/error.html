@@ -1,1 +1,1 @@
-{{define "content"}}<div class="card"><h1>{{.Error}}</h1><p><a href="/">{{t "common.home"}}</a></p></div>{{end}}
+{{define "content"}}<div class="card"><h1>{{.Error}}</h1>{{with .Data}}<p class="muted small">{{t "err.request_id"}}: <code>{{.}}</code></p>{{end}}<p><a href="/">{{t "common.home"}}</a></p></div>{{end}}

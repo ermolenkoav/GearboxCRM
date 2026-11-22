@@ -23,22 +23,31 @@ func (s *Server) stockRoutes(mux *http.ServeMux) {
 }
 
 type stockData struct {
-	Items      []domain.StockItem
-	Total      domain.Money
-	Categories []domain.PartCategory
-	CatMap     map[string]domain.PartCategory
+	Manufacturers []domain.Manufacturer
+	Items         []domain.StockItem
+	Total         domain.Money
+	Categories    []domain.PartCategory
+	CatMap        map[string]domain.PartCategory
 }
 
 func (s *Server) stockList(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
+	manufacturer, _ := strconv.ParseInt(q.Get("manufacturer"), 10, 64)
 	items, err := s.svc.Inventory.List(r.Context(), scope(r), app.StockFilter{Q: q.Get("q"), Kind: domain.PartKind(q.Get("kind")),
-		Category: q.Get("category"), BelowMin: q.Get("below") == "1"})
+		Category: q.Get("category"), ManufacturerID: manufacturer, BelowMin: q.Get("below") == "1"})
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	d := stockData{Items: items, CatMap: s.categories(r)}
-	d.Categories, _ = s.svc.Catalog.Categories(r.Context())
+	if d.Categories, err = s.svc.Catalog.Categories(r.Context()); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if d.Manufacturers, err = s.svc.Catalog.Manufacturers(r.Context(), ""); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	for _, it := range items {
 		d.Total += it.Value
 	}

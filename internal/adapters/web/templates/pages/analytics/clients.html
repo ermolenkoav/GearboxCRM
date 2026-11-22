@@ -1,6 +1,12 @@
 {{define "content"}}
 {{template "an-tabs" .}}
 {{$r := .Data.Report}}
+<div class="grid g4" style="margin-bottom:1rem">
+  <div class="kpi"><span>{{t "an.clients_total"}}</span><b>{{$r.Summary.Clients}}</b><span>{{t "an.visits"}}: {{$r.Summary.Visits}}</span></div>
+  <div class="kpi"><span>{{t "an.avg_visits"}}</span><b>{{dec $r.Summary.AvgVisits}}</b></div>
+  <div class="kpi"><span>{{t "an.avg_interval"}}</span><b>{{if $r.Summary.AvgIntervalDays}}{{n "common.days" (round $r.Summary.AvgIntervalDays)}}{{else}}—{{end}}</b></div>
+  <div class="kpi"><span>{{t "an.avg_devices"}}</span><b>{{dec $r.Summary.AvgDevices}}</b></div>
+</div>
 <div class="grid g2">
 <div>
 <h2>{{t "an.top_clients"}}</h2>

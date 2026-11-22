@@ -135,9 +135,10 @@ func (s *Server) devicesReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if wantCSV(r) {
-		rows := [][]string{{s.T(r, "an.model"), s.T(r, "an.devices"), s.T(r, "an.repairs"), s.T(r, "an.replacements"), s.T(r, "an.avg_shots")}}
+		rows := [][]string{{s.T(r, "an.model"), s.T(r, "an.devices"), s.T(r, "an.repairs"), s.T(r, "an.replacements"), s.T(r, "an.avg_shots_visit"), s.T(r, "an.annual_shots")}}
 		for _, m := range rep {
-			rows = append(rows, []string{m.Model, strconv.Itoa(m.Devices), strconv.Itoa(m.Repairs), strconv.Itoa(m.Replacements), strconv.FormatInt(m.AvgShots, 10)})
+			rows = append(rows, []string{m.Model, strconv.Itoa(m.Devices), strconv.Itoa(m.Repairs), strconv.Itoa(m.Replacements),
+				strconv.FormatInt(m.AvgShots, 10), strconv.FormatInt(m.AnnualShots, 10)})
 		}
 		s.csvOut(w, fmt.Sprintf("devices-%d", d.Year), rows)
 		return

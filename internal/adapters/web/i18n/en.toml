@@ -287,6 +287,12 @@ j = "J"
 title = "Analytics"
 
 [an]
+avg_visits = "Visits per client"
+avg_interval = "Interval between visits"
+avg_devices = "Devices per client"
+annual_shots = "Shots per year, mean"
+devices_n.one = "%d device"
+devices_n.other = "%d devices"
 year = "Year"
 finance = "Finance"
 parts = "Parts"
@@ -377,6 +383,7 @@ observations_n.other = "%d observations"
 12 = "Dec"
 
 [err]
+request_id = "Request id for support"
 network = "No connection to the server — check the internet and retry"
 request_failed = "The request failed — reload the page and retry"
 merge_retry = "The catalog changed during the merge — please retry"

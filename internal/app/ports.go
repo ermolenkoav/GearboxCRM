@@ -181,10 +181,11 @@ type StockRepo interface {
 }
 
 type StockFilter struct {
-	Q        string
-	Kind     domain.PartKind
-	Category string
-	BelowMin bool
+	Q              string
+	Kind           domain.PartKind
+	Category       string
+	ManufacturerID int64
+	BelowMin       bool
 }
 
 // ---- service templates ----
@@ -238,6 +239,11 @@ type OrderRow struct {
 	DeviceID    int64
 	DeviceTitle string
 	Complaint   string
+	SpeedBefore *domain.Speed
+	SpeedAfter  *domain.Speed
+	BBMassG     float64
+	Shots       *int64 // reported at intake: shots since the previous visit
+	Works       string // line names, comma-separated
 	Totals      domain.Totals
 }
 
@@ -259,6 +265,23 @@ type AnalyticsRepo interface {
 	AllInstallations(ctx context.Context, s domain.Scope) ([]InstallationFact, error)
 	AllVisits(ctx context.Context, s domain.Scope) (map[int64][]domain.Visit, error)
 	DailyConsumption(ctx context.Context, s domain.Scope, tz string) (map[int64][]domain.Consumption, error)
+	ClientSummary(ctx context.Context, s domain.Scope, from, to time.Time) (ClientSummary, error)
+	DeviceModels(ctx context.Context, s domain.Scope) (map[int64]int64, error)
+}
+
+// ClientSummary: clients with visits in a period.
+type ClientSummary struct {
+	Clients         int
+	Visits          int
+	AvgIntervalDays float64 // between visits, over clients with ≥2 visits
+	AvgDevices      float64 // devices per visiting client
+}
+
+func (c ClientSummary) AvgVisits() float64 {
+	if c.Clients == 0 {
+		return 0
+	}
+	return float64(c.Visits) / float64(c.Clients)
 }
 
 type MonthFinance struct {
@@ -326,6 +349,8 @@ type ModelStat struct {
 	ShotReports   int
 	Replacements  int
 	TopCategories []CategoryCount
+	AnnualShots   int64 // mean yearly shots of the model's devices (with ≥60 days of history)
+	AnnualSamples int
 }
 
 type CategoryCount struct {

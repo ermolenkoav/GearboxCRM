@@ -10,6 +10,7 @@ WHERE si.master_id = @master_id
   AND (@q::text = '' OR (coalesce(m.name, '') || ' ' || p.name) ILIKE '%' || @q::text || '%')
   AND (@kind::text = '' OR p.kind = @kind::text)
   AND (@category::text = '' OR p.category_code = @category::text)
+  AND (@manufacturer_id::bigint = 0 OR p.manufacturer_id = @manufacturer_id::bigint)
 GROUP BY si.part_id, si.sale_price, si.min_qty, p.id, m.name
 HAVING NOT @below_min::bool OR (si.min_qty > 0 AND coalesce(sum(l.qty_left), 0) < si.min_qty)
 ORDER BY lower(p.name);

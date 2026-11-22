@@ -98,11 +98,9 @@ func (a *AnalyticsService) Parts(ctx context.Context, sc domain.Scope, year int)
 }
 
 type ClientsReport struct {
-	Top  []ClientStat
-	Flow []ClientFlowMonth
-	// AvgVisitsPerClient over the year
-	Clients int
-	Visits  int
+	Top     []ClientStat
+	Flow    []ClientFlowMonth
+	Summary ClientSummary
 }
 
 func (a *AnalyticsService) Clients(ctx context.Context, sc domain.Scope, year int) (ClientsReport, error) {
@@ -115,19 +113,40 @@ func (a *AnalyticsService) Clients(ctx context.Context, sc domain.Scope, year in
 	if rep.Flow, err = a.repo.ClientFlow(ctx, sc, from, to); err != nil {
 		return rep, err
 	}
-	seen := 0
-	for _, f := range rep.Flow {
-		rep.Visits += f.Visits
-		seen += f.NewClients
-	}
-	rep.Clients = len(rep.Top)
-	_ = seen
-	return rep, nil
+	rep.Summary, err = a.repo.ClientSummary(ctx, sc, from, to)
+	return rep, err
 }
 
+// Models: repairs and replacements per model in the year, plus the mean yearly shots of
+// the model's devices (from their shot reports, as on the device card).
 func (a *AnalyticsService) Models(ctx context.Context, sc domain.Scope, year int) ([]ModelStat, error) {
 	from, to := yearRange(year)
-	return a.repo.ModelStats(ctx, sc, from, to)
+	stats, err := a.repo.ModelStats(ctx, sc, from, to)
+	if err != nil {
+		return nil, err
+	}
+	visits, err := a.repo.AllVisits(ctx, sc)
+	if err != nil {
+		return nil, err
+	}
+	models, err := a.repo.DeviceModels(ctx, sc)
+	if err != nil {
+		return nil, err
+	}
+	today := Today(a.clock)
+	sum, n := map[int64]int64{}, map[int64]int{}
+	for device, vs := range visits {
+		if st := domain.ShotStatsOf(vs, today); st.HasAnnualRate {
+			sum[models[device]] += st.AnnualRate
+			n[models[device]]++
+		}
+	}
+	for i := range stats {
+		if c := n[stats[i].ModelID]; c > 0 {
+			stats[i].AnnualShots, stats[i].AnnualSamples = sum[stats[i].ModelID]/int64(c), c
+		}
+	}
+	return stats, nil
 }
 
 // Lifetime summarises closed installations of a part (optionally for one model).

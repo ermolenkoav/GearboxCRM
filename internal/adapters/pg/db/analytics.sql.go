@@ -149,6 +149,51 @@ func (q *Queries) ClientFlow(ctx context.Context, arg ClientFlowParams) ([]Clien
 	return items, nil
 }
 
+const clientSummary = `-- name: ClientSummary :one
+WITH v AS (
+    SELECT client_id, received_on FROM orders
+    WHERE master_id = $1 AND status <> 'cancelled' AND received_on >= $2::date AND received_on < $3::date
+), c AS (
+    SELECT client_id, count(*) AS visits,
+           (max(received_on) - min(received_on))::float8 / NULLIF(count(*) - 1, 0) AS interval_days
+    FROM v GROUP BY client_id
+)
+SELECT count(*)::int AS clients,
+       coalesce(sum(visits), 0)::int AS visits,
+       coalesce(avg(interval_days), 0)::float8 AS avg_interval_days,
+       coalesce((SELECT avg(n) FROM (SELECT count(*) AS n FROM devices d
+                 WHERE d.master_id = $1 AND d.client_id IN (SELECT client_id FROM c)
+                 GROUP BY d.client_id) x), 0)::float8 AS avg_devices
+FROM c
+`
+
+type ClientSummaryParams struct {
+	MasterID int64
+	DateFrom time.Time
+	DateTo   time.Time
+}
+
+type ClientSummaryRow struct {
+	Clients         int32
+	Visits          int32
+	AvgIntervalDays float64
+	AvgDevices      float64
+}
+
+// Клиенты с визитами за период: число, визиты, средний интервал между визитами (дни,
+// по клиентам с ≥2 визитами) и среднее число приводов у них.
+func (q *Queries) ClientSummary(ctx context.Context, arg ClientSummaryParams) (ClientSummaryRow, error) {
+	row := q.db.QueryRow(ctx, clientSummary, arg.MasterID, arg.DateFrom, arg.DateTo)
+	var i ClientSummaryRow
+	err := row.Scan(
+		&i.Clients,
+		&i.Visits,
+		&i.AvgIntervalDays,
+		&i.AvgDevices,
+	)
+	return i, err
+}
+
 const dailyConsumption = `-- name: DailyConsumption :many
 SELECT l.part_id, (mv.at AT TIME ZONE $2::text)::date AS day, (-sum(mv.qty))::bigint AS qty
 FROM stock_moves mv JOIN stock_lots l ON l.master_id = mv.master_id AND l.id = mv.lot_id
@@ -178,6 +223,35 @@ func (q *Queries) DailyConsumption(ctx context.Context, arg DailyConsumptionPara
 	for rows.Next() {
 		var i DailyConsumptionRow
 		if err := rows.Scan(&i.PartID, &i.Day, &i.Qty); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deviceModels = `-- name: DeviceModels :many
+SELECT id, model_id FROM devices WHERE master_id = $1
+`
+
+type DeviceModelsRow struct {
+	ID      int64
+	ModelID int64
+}
+
+func (q *Queries) DeviceModels(ctx context.Context, masterID int64) ([]DeviceModelsRow, error) {
+	rows, err := q.db.Query(ctx, deviceModels, masterID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DeviceModelsRow{}
+	for rows.Next() {
+		var i DeviceModelsRow
+		if err := rows.Scan(&i.ID, &i.ModelID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

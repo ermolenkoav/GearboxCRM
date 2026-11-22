@@ -2,6 +2,8 @@ package web
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"log/slog"
 	"net"
@@ -30,7 +32,24 @@ const (
 )
 
 // reqLog lets inner middleware (session) annotate the access log written by the outer one.
-type reqLog struct{ userID int64 }
+type reqLog struct {
+	id     string
+	userID int64
+}
+
+// requestID returns the id of the current request (also sent as X-Request-ID).
+func requestID(r *http.Request) string {
+	if l, ok := r.Context().Value(logKey).(*reqLog); ok {
+		return l.id
+	}
+	return ""
+}
+
+func newRequestID() string {
+	b := make([]byte, 6)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
 
 func userFrom(r *http.Request) (domain.User, bool) {
 	u, ok := r.Context().Value(userKey).(domain.User)
@@ -160,12 +179,13 @@ func logRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		rec := &codeRecorder{ResponseWriter: w, code: 200}
-		info := &reqLog{}
+		info := &reqLog{id: newRequestID()}
+		w.Header().Set("X-Request-ID", info.id)
 		next.ServeHTTP(rec, r.WithContext(context.WithValue(r.Context(), logKey, info)))
 		if strings.HasPrefix(r.URL.Path, "/static/") {
 			return
 		}
-		attrs := []any{"method", r.Method, "path", r.URL.Path, "code", rec.code, "ms", time.Since(start).Milliseconds()}
+		attrs := []any{"request_id", info.id, "method", r.Method, "path", r.URL.Path, "code", rec.code, "ms", time.Since(start).Milliseconds()}
 		if info.userID != 0 {
 			attrs = append(attrs, "user", info.userID)
 		}

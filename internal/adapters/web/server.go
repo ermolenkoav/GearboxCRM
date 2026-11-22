@@ -109,7 +109,7 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.As(err, &ins):
 		s.errorPage(w, r, http.StatusConflict, "err.insufficient")
 	default:
-		slog.Error("request failed", "path", r.URL.Path, "err", err)
+		slog.Error("request failed", "request_id", requestID(r), "path", r.URL.Path, "err", err)
 		s.errorPage(w, r, http.StatusInternalServerError, "err.internal")
 	}
 }
@@ -121,6 +121,9 @@ func (s *Server) errorPage(w http.ResponseWriter, r *http.Request, code int, key
 		w.Header().Set("HX-Reswap", "innerHTML")
 	}
 	v := s.view(r, "", nil)
+	if code >= 500 {
+		v.Data = requestID(r) // shown on the page: the user can quote it, the log has it
+	}
 	v.Error = s.T(r, key)
 	v.Title = v.Error
 	s.render(w, r, code, "error", v)

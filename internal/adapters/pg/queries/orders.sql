@@ -29,7 +29,9 @@ WHERE i.master_id = $1 AND l.order_id = $2 ORDER BY i.id;
 SELECT o.id, o.year, o.seq, o.status, o.received_on, o.issued_on, o.client_id,
        (c.first_name || ' ' || c.last_name)::text AS client_name, o.device_id,
        (m.name || ' ' || dm.name || CASE WHEN d.label <> '' THEN ' · ' || d.label ELSE '' END)::text AS device_title,
-       o.complaint,
+       o.complaint, o.speed_before_mps, o.speed_after_mps, o.bb_mass_g, o.shots_since_last_visit,
+       coalesce((SELECT string_agg(l.name, ', ' ORDER BY l.id) FROM order_lines l
+                 WHERE l.master_id = o.master_id AND l.order_id = o.id), '')::text AS works,
        coalesce((SELECT sum(round(l.sale_price::numeric * l.qty / 1000)) FROM order_lines l
                  WHERE l.master_id = o.master_id AND l.order_id = o.id), 0)::bigint AS revenue,
        coalesce((SELECT sum(i.cost) FROM order_line_items i JOIN order_lines l ON l.master_id = i.master_id AND l.id = i.line_id

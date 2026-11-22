@@ -103,3 +103,25 @@ SELECT l.part_id, (mv.at AT TIME ZONE @tz::text)::date AS day, (-sum(mv.qty))::b
 FROM stock_moves mv JOIN stock_lots l ON l.master_id = mv.master_id AND l.id = mv.lot_id
 WHERE mv.master_id = $1 AND mv.kind IN ('consume', 'return', 'adjust')
 GROUP BY l.part_id, 2 HAVING -sum(mv.qty) <> 0 ORDER BY l.part_id, 2;
+
+-- name: ClientSummary :one
+-- Клиенты с визитами за период: число, визиты, средний интервал между визитами (дни,
+-- по клиентам с ≥2 визитами) и среднее число приводов у них.
+WITH v AS (
+    SELECT client_id, received_on FROM orders
+    WHERE master_id = @master_id AND status <> 'cancelled' AND received_on >= @date_from::date AND received_on < @date_to::date
+), c AS (
+    SELECT client_id, count(*) AS visits,
+           (max(received_on) - min(received_on))::float8 / NULLIF(count(*) - 1, 0) AS interval_days
+    FROM v GROUP BY client_id
+)
+SELECT count(*)::int AS clients,
+       coalesce(sum(visits), 0)::int AS visits,
+       coalesce(avg(interval_days), 0)::float8 AS avg_interval_days,
+       coalesce((SELECT avg(n) FROM (SELECT count(*) AS n FROM devices d
+                 WHERE d.master_id = @master_id AND d.client_id IN (SELECT client_id FROM c)
+                 GROUP BY d.client_id) x), 0)::float8 AS avg_devices
+FROM c;
+
+-- name: DeviceModels :many
+SELECT id, model_id FROM devices WHERE master_id = $1;

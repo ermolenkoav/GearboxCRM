@@ -1,9 +1,10 @@
 {{define "content"}}
 {{template "an-tabs" .}}
-<table class="table resp"><thead><tr><th>{{t "an.model"}}</th><th class="num">{{t "an.devices"}}</th><th class="num">{{t "an.repairs"}}</th><th class="num">{{t "an.replacements"}}</th><th>{{t "an.top_replaced"}}</th><th class="num">{{t "an.avg_shots_visit"}}</th></tr></thead><tbody>
+<table class="table resp"><thead><tr><th>{{t "an.model"}}</th><th class="num">{{t "an.devices"}}</th><th class="num">{{t "an.repairs"}}</th><th class="num">{{t "an.replacements"}}</th><th>{{t "an.top_replaced"}}</th><th class="num">{{t "an.avg_shots_visit"}}</th><th class="num">{{t "an.annual_shots"}}</th></tr></thead><tbody>
 {{range .Data.Report}}<tr><td data-label="{{t "an.model"}}">{{.Model}}</td><td class="num" data-label="{{t "an.devices"}}">{{.Devices}}</td><td class="num" data-label="{{t "an.repairs"}}">{{.Repairs}}</td>
 <td class="num" data-label="{{t "an.replacements"}}">{{.Replacements}}</td>
 <td data-label="{{t "an.top_replaced"}}" class="small">{{range $i, $c := .TopCategories}}{{if $i}}, {{end}}{{catByCode $c.Code $.Data.CatMap}} ×{{$c.Count}}{{end}}</td>
-<td class="num" data-label="{{t "an.avg_shots_visit"}}">{{if .ShotReports}}{{int .AvgShots}}{{else}}—{{end}}</td></tr>{{else}}<tr><td colspan="6" class="muted">{{t "common.empty"}}</td></tr>{{end}}
+<td class="num" data-label="{{t "an.avg_shots_visit"}}">{{if .ShotReports}}{{int .AvgShots}}{{else}}—{{end}}</td>
+<td class="num" data-label="{{t "an.annual_shots"}}">{{if .AnnualSamples}}≈{{int .AnnualShots}} <span class="muted small">({{n "an.devices_n" .AnnualSamples}})</span>{{else}}—{{end}}</td></tr>{{else}}<tr><td colspan="7" class="muted">{{t "common.empty"}}</td></tr>{{end}}
 </tbody></table>
 {{end}}

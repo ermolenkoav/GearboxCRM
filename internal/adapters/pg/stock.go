@@ -13,7 +13,7 @@ type Stock struct{ *DB }
 
 func (r Stock) ListStock(ctx context.Context, s domain.Scope, f app.StockFilter) ([]domain.StockItem, error) {
 	rs, err := r.q(ctx).ListStock(ctx, db.ListStockParams{MasterID: s.MasterID, Q: f.Q, Kind: string(f.Kind),
-		Category: f.Category, BelowMin: f.BelowMin})
+		Category: f.Category, ManufacturerID: f.ManufacturerID, BelowMin: f.BelowMin})
 	if err != nil {
 		return nil, mapErr(err)
 	}

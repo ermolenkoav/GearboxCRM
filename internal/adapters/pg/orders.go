@@ -80,7 +80,9 @@ func (r Orders) ListOrders(ctx context.Context, s domain.Scope, f app.OrderFilte
 	for i, x := range rs {
 		out[i] = app.OrderRow{ID: x.ID, Number: domain.FormatOrderNumber(int(x.Year), int(x.Seq)), Status: domain.OrderStatus(x.Status),
 			ReceivedOn: x.ReceivedOn, IssuedOn: x.IssuedOn, ClientID: x.ClientID, ClientName: x.ClientName, DeviceID: x.DeviceID,
-			DeviceTitle: x.DeviceTitle, Complaint: x.Complaint, Totals: domain.Totals{Revenue: domain.Money(x.Revenue), Cost: domain.Money(x.Cost)}}
+			DeviceTitle: x.DeviceTitle, Complaint: x.Complaint, SpeedBefore: speedPtr(x.SpeedBeforeMps), SpeedAfter: speedPtr(x.SpeedAfterMps),
+			BBMassG: x.BbMassG, Shots: x.ShotsSinceLastVisit, Works: x.Works,
+			Totals: domain.Totals{Revenue: domain.Money(x.Revenue), Cost: domain.Money(x.Cost)}}
 		total = int(x.Total)
 	}
 	return out, total, nil

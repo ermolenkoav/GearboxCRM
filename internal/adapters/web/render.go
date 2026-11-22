@@ -186,6 +186,8 @@ func (r *Renderer) funcs(loc i18n.Locale) template.FuncMap {
 			return int(math.Round(float64(v) * 100 / float64(max)))
 		},
 		"financeChart": financeChart,
+		"dec":          func(f float64) string { return i18n.Number(loc, int64(math.Round(f*10)), 1, 0) },
+		"round":        func(f float64) int64 { return int64(math.Round(f)) },
 		"shotsIn": func(p *int64) string {
 			if p == nil {
 				return ""

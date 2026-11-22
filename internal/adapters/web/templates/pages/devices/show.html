@@ -41,6 +41,14 @@
 </tbody></table></div>
 {{end}}{{end}}
 <h2>{{t "devices.visits_title"}}</h2>
-{{template "order-rows" .Orders}}
+<table class="table resp"><thead><tr><th>{{t "orders.received"}}</th><th>{{t "orders.number_short"}}</th><th>{{t "orders.status"}}</th><th>{{t "orders.speed_before"}}</th><th>{{t "orders.speed_after"}}</th><th class="num">{{t "orders.shots"}}</th><th>{{t "orders.work"}}</th><th class="num">{{t "an.revenue"}}</th></tr></thead><tbody>
+{{range .Orders}}<tr>
+  <td data-label="{{t "orders.received"}}">{{date .ReceivedOn}}</td><td data-label="{{t "orders.number_short"}}"><a href="/orders/{{.ID}}">{{.Number}}</a></td>
+  <td data-label="{{t "orders.status"}}">{{template "status-badge" .Status}}</td>
+  <td data-label="{{t "orders.speed_before"}}">{{speed .SpeedBefore}}</td><td data-label="{{t "orders.speed_after"}}">{{speed .SpeedAfter}}</td>
+  <td class="num" data-label="{{t "orders.shots"}}">{{with .Shots}}{{int .}}{{else}}—{{end}}</td>
+  <td data-label="{{t "orders.work"}}" class="small">{{or .Works "—"}}</td><td class="num" data-label="{{t "an.revenue"}}">{{money .Totals.Revenue}}</td>
+</tr>{{else}}<tr><td colspan="8" class="muted">{{t "common.empty"}}</td></tr>{{end}}
+</tbody></table>
 {{end}}
 {{end}}

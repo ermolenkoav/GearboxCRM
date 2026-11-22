@@ -54,21 +54,25 @@ KISS, YAGNI, DRY, SOLID. Новое — только под реальный с�
 и переиспользуются всеми разделами.
 
 ### Architecture (onion)
+Подробно, с диаграммами слоёв, пути запроса, изоляции и модели данных — `docs/architecture.md`.
 Зависимости направлены только внутрь:
 
 ```
-cmd/gearboxcrm        composition root: конфиг, сборка зависимостей, CLI
-internal/domain       сущности, value objects (Money, Qty, Speed), доменные правила и ошибки;
-                      чистый Go, без БД/HTTP
-internal/app          use cases (сервисы) + порты: интерфейсы репозиториев, TxManager, Clock
-internal/adapters/pg  реализация портов: pgx + sqlc, миграции
-internal/adapters/web HTTP-хендлеры, middleware (auth, CSRF, scope), шаблоны, HTMX
-internal/platform     config, logging, metrics
+cmd/gearboxcrm         CLI: serve · migrate · user · health (конфиг, логи, TLS)
+internal/bootstrap     composition root: сборка сервисов из адаптеров (сервер, CLI, тесты)
+internal/domain        сущности, value objects (Money, Qty, Speed), доменные правила и ошибки;
+                       чистый Go, без БД/HTTP
+internal/app           use cases (сервисы) + порты: интерфейсы репозиториев, TxManager, Clock
+internal/adapters/pg   реализация портов: pgx + sqlc, миграции goose
+internal/adapters/web  HTTP-хендлеры, middleware (сессия, CSRF, request id), шаблоны, HTMX, i18n-каталоги
+internal/platform      config · i18n (форматирование, плюрализация) · metrics · password (argon2id)
+internal/testdb        мигрированная пустая БД для интеграционных тестов
 ```
 
-- Интерфейсы объявляются на стороне потребителя (`app`), маленькие (ISP).
+- Интерфейсы объявляются на стороне потребителя (`app/ports.go`), маленькие (ISP).
 - Хендлеры не ходят в БД; use case не знает про HTTP; домен не знает ни про что.
-- Каждый метод репозитория рабочих данных принимает `MasterID` — запроса «без мастера» нет.
+- Каждый метод репозитория рабочих данных принимает `Scope` (мастер) — запроса «без мастера» нет.
+- Транзакции открывает use case (`TxManager.Do`), репозитории берут tx из контекста.
 
 ### Code Style
 `gofmt`/`golangci-lint`; ошибки оборачиваются `fmt.Errorf("…: %w", err)`; доменные ошибки —

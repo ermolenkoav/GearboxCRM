@@ -170,17 +170,19 @@ WHERE si.master_id = $1
   AND ($2::text = '' OR (coalesce(m.name, '') || ' ' || p.name) ILIKE '%' || $2::text || '%')
   AND ($3::text = '' OR p.kind = $3::text)
   AND ($4::text = '' OR p.category_code = $4::text)
+  AND ($5::bigint = 0 OR p.manufacturer_id = $5::bigint)
 GROUP BY si.part_id, si.sale_price, si.min_qty, p.id, m.name
-HAVING NOT $5::bool OR (si.min_qty > 0 AND coalesce(sum(l.qty_left), 0) < si.min_qty)
+HAVING NOT $6::bool OR (si.min_qty > 0 AND coalesce(sum(l.qty_left), 0) < si.min_qty)
 ORDER BY lower(p.name)
 `
 
 type ListStockParams struct {
-	MasterID int64
-	Q        string
-	Kind     string
-	Category string
-	BelowMin bool
+	MasterID       int64
+	Q              string
+	Kind           string
+	Category       string
+	ManufacturerID int64
+	BelowMin       bool
 }
 
 type ListStockRow struct {
@@ -204,6 +206,7 @@ func (q *Queries) ListStock(ctx context.Context, arg ListStockParams) ([]ListSto
 		arg.Q,
 		arg.Kind,
 		arg.Category,
+		arg.ManufacturerID,
 		arg.BelowMin,
 	)
 	if err != nil {
