@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"time"
@@ -131,7 +132,7 @@ func (s *Server) orderCreate(w http.ResponseWriter, r *http.Request) {
 		var id int64
 		id, err = s.svc.Orders.Create(r.Context(), scope(r), in)
 		if err == nil {
-			setFlash(w, "flash.order_created")
+			s.setFlash(w, "flash.order_created")
 			redirect(w, r, "/orders/"+strconv.FormatInt(id, 10))
 			return
 		}
@@ -166,25 +167,32 @@ func (s *Server) orderData(r *http.Request, id int64) (orderData, error) {
 		return d, err
 	}
 	if o.Status.Editable() {
-		if d.Templates, err = s.svc.Templates.List(ctx, sc, true); err != nil {
-			return d, err
-		}
-		items, err := s.svc.Inventory.List(ctx, sc, app.StockFilter{})
-		if err != nil {
-			return d, err
-		}
-		for _, it := range items {
-			if it.Part.Kind == domain.KindComponent {
-				d.Components = append(d.Components, it)
-			} else {
-				d.Consumable = append(d.Consumable, it)
-			}
-		}
-		if d.AllParts, err = s.svc.Catalog.Parts(ctx, app.PartFilter{Kind: domain.KindComponent, Limit: 2000}); err != nil {
+		if err := s.editingData(ctx, sc, &d); err != nil {
 			return d, err
 		}
 	}
 	return d, nil
+}
+
+// editingData: templates, stock and the parts catalogue for the forms of an editable order.
+func (s *Server) editingData(ctx context.Context, sc domain.Scope, d *orderData) error {
+	var err error
+	if d.Templates, err = s.svc.Templates.List(ctx, sc, true); err != nil {
+		return err
+	}
+	items, err := s.svc.Inventory.List(ctx, sc, app.StockFilter{})
+	if err != nil {
+		return err
+	}
+	for _, it := range items {
+		if it.Part.Kind == domain.KindComponent {
+			d.Components = append(d.Components, it)
+		} else {
+			d.Consumable = append(d.Consumable, it)
+		}
+	}
+	d.AllParts, err = s.svc.Catalog.Parts(ctx, app.PartFilter{Kind: domain.KindComponent, Limit: 2000})
+	return err
 }
 
 func (s *Server) orderShow(w http.ResponseWriter, r *http.Request) {
@@ -260,7 +268,7 @@ func (s *Server) orderUpdate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	setFlash(w, "flash.saved")
+	s.setFlash(w, "flash.saved")
 	redirect(w, r, "/orders/"+r.PathValue("id"))
 }
 
@@ -283,7 +291,7 @@ func (s *Server) orderStatus(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	setFlash(w, "flash.status_changed")
+	s.setFlash(w, "flash.status_changed")
 	redirect(w, r, "/orders/"+r.PathValue("id"))
 }
 

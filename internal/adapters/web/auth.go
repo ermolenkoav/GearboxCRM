@@ -62,7 +62,7 @@ func (s *Server) setLocale(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad language", http.StatusBadRequest)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: langCookie, Value: string(l), Path: "/", MaxAge: 365 * 24 * 3600, SameSite: http.SameSiteLaxMode})
+	s.setCookie(w, langCookie, string(l), 365*24*3600)
 	if u, ok := userFrom(r); ok {
 		if err := s.svc.Auth.SetLocale(r.Context(), u, string(l)); err != nil {
 			s.fail(w, r, err)
@@ -106,7 +106,7 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = f
-	setFlash(w, "flash.password_changed")
+	s.setFlash(w, "flash.password_changed")
 	redirect(w, r, "/profile")
 }
 
@@ -125,7 +125,7 @@ func (s *Server) revokeOtherSessions(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	setFlash(w, "flash.sessions_revoked")
+	s.setFlash(w, "flash.sessions_revoked")
 	redirect(w, r, "/profile")
 }
 
@@ -168,7 +168,7 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	setFlash(w, "flash.user_created")
+	s.setFlash(w, "flash.user_created")
 	redirect(w, r, "/admin/users")
 }
 
@@ -193,6 +193,6 @@ func (s *Server) resetPassword(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	setFlash(w, "flash.password_reset")
+	s.setFlash(w, "flash.password_reset")
 	redirect(w, r, "/admin/users")
 }

@@ -141,7 +141,7 @@ func (s *Server) partCreate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	setFlash(w, "flash.saved")
+	s.setFlash(w, "flash.saved")
 	if f.str("then") == "stock" {
 		redirect(w, r, "/stock/"+strconv.FormatInt(out.ID, 10))
 		return
@@ -176,7 +176,7 @@ func (s *Server) partUpdate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	setFlash(w, "flash.saved")
+	s.setFlash(w, "flash.saved")
 	redirect(w, r, "/catalog/parts")
 }
 
@@ -186,7 +186,7 @@ func (s *Server) partDelete(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	setFlash(w, "flash.deleted")
+	s.setFlash(w, "flash.deleted")
 	redirect(w, r, "/catalog/parts")
 }
 
@@ -255,7 +255,7 @@ func (s *Server) done(w http.ResponseWriter, r *http.Request, err error, tab, to
 		s.fail(w, r, err)
 		return
 	}
-	setFlash(w, "flash.saved")
+	s.setFlash(w, "flash.saved")
 	redirect(w, r, to)
 }
 
@@ -380,7 +380,7 @@ func (s *Server) merge(w http.ResponseWriter, r *http.Request, tab string,
 		s.fail(w, r, e)
 		return
 	}
-	setFlash(w, "flash.merged")
+	s.setFlash(w, "flash.merged")
 	redirect(w, r, "/catalog/"+tab)
 }
 

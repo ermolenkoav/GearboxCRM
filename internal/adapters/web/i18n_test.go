@@ -26,6 +26,7 @@ var pluralForms = map[i18n.Locale][]string{i18n.RU: {"one", "few", "many"}, i18n
 // usedKeys collects keys referenced statically by templates and Go code, plus the
 // dynamic families (statuses, units, kinds, roles, moves, months).
 func usedKeys(t *testing.T) (plain, plural map[string]bool) {
+	t.Helper()
 	plain, plural = map[string]bool{}, map[string]bool{}
 	err := fs.WalkDir(assets, "templates", func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {

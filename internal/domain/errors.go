@@ -20,7 +20,7 @@ var (
 
 // FieldErrors maps a form field to an i18n message key. It is an error so use
 // cases can return it directly; the web layer renders it next to the fields.
-type FieldErrors map[string]string
+type FieldErrors map[string]string //nolint:errname // a set of per-field errors, used in ~80 places
 
 func (f FieldErrors) Error() string {
 	keys := make([]string, 0, len(f))

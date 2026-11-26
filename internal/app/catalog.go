@@ -204,50 +204,75 @@ func (c *CatalogService) MergeManufacturers(ctx context.Context, actor domain.Us
 		if err != nil {
 			return err
 		}
-		// Check every same-name pair first and name the offending part.
-		twins := map[int64]domain.Part{}
-		for _, p := range parts {
-			twin, err := c.repo.PartNamed(ctx, toID, p.Name)
-			if errors.Is(err, domain.ErrNotFound) {
-				continue
-			} else if err != nil {
-				return err
-			}
-			if p.CanMergeInto(twin) != nil {
-				return &domain.MergeConflictError{PartName: p.Name}
-			}
-			twins[p.ID] = twin
-		}
-		models, err := c.repo.ModelsByManufacturer(ctx, fromID)
+		twins, err := c.partTwins(ctx, parts, toID)
 		if err != nil {
 			return err
 		}
-		for _, m := range models {
-			twin, err := c.repo.ModelNamed(ctx, toID, m.Name)
-			switch {
-			case err == nil:
-				err = c.mergeModels(ctx, m.ID, twin.ID)
-			case errors.Is(err, domain.ErrNotFound):
-				err = c.repo.UpdateModel(ctx, m.ID, toID, m.Name)
-			}
-			if err != nil {
-				return err
-			}
+		if err := c.moveModels(ctx, fromID, toID); err != nil {
+			return err
 		}
-		for _, p := range parts {
-			if twin, ok := twins[p.ID]; ok {
-				if err := c.mergeParts(ctx, p, twin); err != nil {
-					return err
-				}
-				continue
-			}
-			p.ManufacturerID = &toID
-			if err := c.repo.UpdatePart(ctx, p); err != nil {
-				return err
-			}
+		if err := c.moveParts(ctx, parts, twins, toID); err != nil {
+			return err
 		}
 		return c.repo.DeleteManufacturer(ctx, fromID)
 	}))
+}
+
+// partTwins finds, for each part, a same-name part of manufacturer toID and checks every pair
+// can be merged before anything changes; the conflict names the offending part.
+func (c *CatalogService) partTwins(ctx context.Context, parts []domain.Part, toID int64) (map[int64]domain.Part, error) {
+	twins := map[int64]domain.Part{}
+	for _, p := range parts {
+		twin, err := c.repo.PartNamed(ctx, toID, p.Name)
+		if errors.Is(err, domain.ErrNotFound) {
+			continue
+		} else if err != nil {
+			return nil, err
+		}
+		if p.CanMergeInto(twin) != nil {
+			return nil, &domain.MergeConflictError{PartName: p.Name}
+		}
+		twins[p.ID] = twin
+	}
+	return twins, nil
+}
+
+// moveModels re-parents the models of fromID; a model whose name exists at toID merges into it.
+func (c *CatalogService) moveModels(ctx context.Context, fromID, toID int64) error {
+	models, err := c.repo.ModelsByManufacturer(ctx, fromID)
+	if err != nil {
+		return err
+	}
+	for _, m := range models {
+		twin, err := c.repo.ModelNamed(ctx, toID, m.Name)
+		switch {
+		case err == nil:
+			err = c.mergeModels(ctx, m.ID, twin.ID)
+		case errors.Is(err, domain.ErrNotFound):
+			err = c.repo.UpdateModel(ctx, m.ID, toID, m.Name)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// moveParts merges parts that have a twin and re-parents the rest to toID.
+func (c *CatalogService) moveParts(ctx context.Context, parts []domain.Part, twins map[int64]domain.Part, toID int64) error {
+	for _, p := range parts {
+		if twin, ok := twins[p.ID]; ok {
+			if err := c.mergeParts(ctx, p, twin); err != nil {
+				return err
+			}
+			continue
+		}
+		p.ManufacturerID = &toID
+		if err := c.repo.UpdatePart(ctx, p); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // MergeModels moves all devices (of every master) to the target model and deletes the duplicate.

@@ -39,12 +39,15 @@ type Session struct {
 	AbsoluteTTL time.Duration `yaml:"absolute_ttl"`
 }
 
+// devDatabaseURL: the local database in ../DataBases; prod sets GB_DATABASE_URL.
+const devDatabaseURL = "postgres://gearboxcrm:gearboxcrm@127.0.0.1:5434/gearboxcrm?sslmode=disable" //nolint:gosec // G101: dev-only credentials
+
 func Default() Config {
 	return Config{
 		Env:      "dev",
 		Addr:     "127.0.0.1:8090",
 		OpsAddr:  "",
-		Database: Database{URL: "postgres://gearboxcrm:gearboxcrm@127.0.0.1:5434/gearboxcrm?sslmode=disable", MaxConns: 5},
+		Database: Database{URL: devDatabaseURL, MaxConns: 5},
 		Timezone: "Europe/Moscow",
 		Session:  Session{IdleTTL: 7 * 24 * time.Hour, AbsoluteTTL: 30 * 24 * time.Hour},
 		TLS:      TLS{CacheDir: "/var/lib/gearboxcrm/acme"},
@@ -72,7 +75,7 @@ func Load(path string) (Config, error) {
 		}
 	}
 	if v, ok := os.LookupEnv("GB_DB_MAX_CONNS"); ok {
-		n, err := strconv.Atoi(v)
+		n, err := strconv.ParseInt(v, 10, 32)
 		if err != nil {
 			return c, fmt.Errorf("GB_DB_MAX_CONNS: %w", err)
 		}

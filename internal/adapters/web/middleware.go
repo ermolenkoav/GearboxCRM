@@ -115,13 +115,19 @@ func (s *Server) session(next http.Handler) http.Handler {
 	})
 }
 
+// setCookie: every cookie of the app — HttpOnly, SameSite=Lax, Secure behind HTTPS. maxAge < 0 deletes.
+func (s *Server) setCookie(w http.ResponseWriter, name, value string, maxAge int) {
+	//nolint:gosec // G124: Secure is off only in dev over plain HTTP (Options.Secure = TLS enabled)
+	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: "/", MaxAge: maxAge,
+		HttpOnly: true, Secure: s.secure, SameSite: http.SameSiteLaxMode})
+}
+
 func (s *Server) setSession(w http.ResponseWriter, token string) {
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: token, Path: "/", HttpOnly: true, Secure: s.secure,
-		SameSite: http.SameSiteLaxMode, MaxAge: int((30 * 24 * time.Hour).Seconds())})
+	s.setCookie(w, sessionCookie, token, int((30 * 24 * time.Hour).Seconds()))
 }
 
 func (s *Server) clearSession(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Path: "/", HttpOnly: true, Secure: s.secure, MaxAge: -1})
+	s.setCookie(w, sessionCookie, "", -1)
 }
 
 // requireAuth redirects anonymous users to the login page.
@@ -202,8 +208,8 @@ func (c *codeRecorder) WriteHeader(code int)        { c.code = code; c.ResponseW
 func (c *codeRecorder) Unwrap() http.ResponseWriter { return c.ResponseWriter }
 
 // setFlash shows a one-time message on the next page.
-func setFlash(w http.ResponseWriter, msg string) {
-	http.SetCookie(w, &http.Cookie{Name: flashCookie, Value: msg, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: 60})
+func (s *Server) setFlash(w http.ResponseWriter, msg string) {
+	s.setCookie(w, flashCookie, msg, 60)
 }
 
 // redirect answers with 303 (works for plain forms and boosted HTMX).

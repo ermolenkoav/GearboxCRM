@@ -65,6 +65,7 @@ func NewRenderer(strict bool) (*Renderer, error) {
 
 func (r *Renderer) Bundle() *i18n.Bundle { return r.bundle }
 
+//nolint:gocognit // a flat FuncMap: the closures are independent, their complexity just adds up
 func (r *Renderer) funcs(loc i18n.Locale) template.FuncMap {
 	b := r.bundle
 	l := string(loc)
@@ -310,7 +311,7 @@ func (s *Server) exec(w http.ResponseWriter, r *http.Request, status int, page, 
 		return
 	}
 	if v.Flash != "" {
-		http.SetCookie(w, &http.Cookie{Name: flashCookie, Path: "/", MaxAge: -1})
+		s.setCookie(w, flashCookie, "", -1)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)

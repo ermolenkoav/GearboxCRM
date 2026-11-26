@@ -28,6 +28,7 @@ type env struct {
 }
 
 func setup(t *testing.T) *env {
+	t.Helper()
 	d := testdb.Open(t)
 	clock := &fixedClock{t: date("2026-03-01").Add(12 * time.Hour)}
 	svc := bootstrap.New(d, bootstrap.Options{Clock: clock, Timezone: "Europe/Moscow",

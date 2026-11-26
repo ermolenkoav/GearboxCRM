@@ -1,0 +1,57 @@
+# golangci-lint v2. Общая база для InterviewPulse и GearboxCRM; отличия копий помечены «только здесь».
+version: "2"
+
+linters:
+  default: standard             # errcheck, govet, ineffassign, staticcheck, unused
+  enable:
+    - asasalint       # []any передан как any в variadic
+    - bidichk         # опасные unicode-символы направления текста
+    - bodyclose       # незакрытые тела HTTP-ответов
+    - durationcheck   # умножение двух time.Duration
+    - errchkjson      # необработанные ошибки encoding/json
+    - errname         # имена ошибок: ErrFoo / FooError
+    - errorlint       # %w и errors.Is/As вместо сравнения и приведения
+    - exhaustive      # пропущенные значения enum в switch
+    - gocognit        # когнитивная сложность
+    - gosec           # безопасность
+    - makezero        # append к слайсу, созданному make с ненулевой длиной
+    - mirror          # bytes/strings: лишние конверсии
+    - nestif          # глубокая вложенность if
+    - nilerr          # return nil при err != nil
+    - noctx           # HTTP-запросы без context
+    - nolintlint      # //nolint только с указанием линтера и причины
+    - prealloc        # предаллокация слайсов
+    - reassign        # переприсваивание переменных чужих пакетов
+    - thelper         # t.Helper() в тестовых хелперах
+    - unconvert       # лишние конверсии типов
+    - unparam         # неиспользуемые параметры и результаты
+    - usestdlibvars   # http.MethodGet, http.StatusOK вместо литералов
+
+  settings:
+    gocognit:
+      min-complexity: 30
+    errcheck:
+      check-type-assertions: true
+    exhaustive:
+      default-signifies-exhaustive: true
+    gosec:
+      excludes:
+        - G115          # int → int32 в параметрах sqlc (LIMIT/OFFSET, счётчики)
+    nolintlint:
+      require-specific: true
+      require-explanation: true
+
+  exclusions:
+    generated: lax
+    presets:
+      - comments
+      - common-false-positives
+      - std-error-handling
+    rules:
+      - path: _test\.go
+        linters: [gosec, noctx, gocognit, prealloc, errchkjson]
+
+formatters:
+  enable:
+    - gofmt
+    - goimports

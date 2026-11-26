@@ -109,7 +109,7 @@ func (s *Server) receive(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	setFlash(w, "flash.received")
+	s.setFlash(w, "flash.received")
 	if f.str("back") != "" {
 		redirect(w, r, f.str("back"))
 		return
@@ -163,7 +163,7 @@ func (s *Server) stockUpdate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	setFlash(w, "flash.saved")
+	s.setFlash(w, "flash.saved")
 	redirect(w, r, "/stock/"+strconv.FormatInt(partID, 10))
 }
 
@@ -190,7 +190,7 @@ func (s *Server) writeOff(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	setFlash(w, "flash.written_off")
+	s.setFlash(w, "flash.written_off")
 	redirect(w, r, "/stock/"+strconv.FormatInt(partID, 10))
 }
 
@@ -271,6 +271,6 @@ func (s *Server) templateSave(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	setFlash(w, "flash.saved")
+	s.setFlash(w, "flash.saved")
 	redirect(w, r, "/services")
 }

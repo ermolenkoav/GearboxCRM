@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -167,8 +168,9 @@ func (in Intake) Validate() error {
 		fe.Add("shots", "err.positive")
 	}
 	if in.NewClient != nil {
-		if err, ok := in.NewClient.Validate().(FieldErrors); ok {
-			for k, v := range err {
+		var cfe FieldErrors
+		if errors.As(in.NewClient.Validate(), &cfe) {
+			for k, v := range cfe {
 				fe.Add("client_"+k, v)
 			}
 		}

@@ -83,7 +83,7 @@ func (s *Server) clientCreate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	setFlash(w, "flash.saved")
+	s.setFlash(w, "flash.saved")
 	redirect(w, r, "/clients/"+strconv.FormatInt(out.ID, 10))
 }
 
@@ -119,7 +119,7 @@ func (s *Server) clientUpdate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	setFlash(w, "flash.saved")
+	s.setFlash(w, "flash.saved")
 	redirect(w, r, "/clients/"+strconv.FormatInt(c.ID, 10))
 }
 
@@ -128,7 +128,7 @@ func (s *Server) clientDelete(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	setFlash(w, "flash.deleted")
+	s.setFlash(w, "flash.deleted")
 	redirect(w, r, "/clients")
 }
 
@@ -180,7 +180,7 @@ func (s *Server) deviceCreate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	setFlash(w, "flash.saved")
+	s.setFlash(w, "flash.saved")
 	redirect(w, r, "/devices/"+strconv.FormatInt(out.ID, 10))
 }
 
@@ -239,7 +239,7 @@ func (s *Server) deviceUpdate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	setFlash(w, "flash.saved")
+	s.setFlash(w, "flash.saved")
 	redirect(w, r, "/devices/"+strconv.FormatInt(d.ID, 10))
 }
 
