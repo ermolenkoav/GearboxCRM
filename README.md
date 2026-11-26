@@ -13,13 +13,15 @@ CRM страйкбольной мастерской: заказы на ремо�
 ## Быстрый старт (локально)
 
 ```sh
-make db                  # общий Postgres 19 + Prometheus из ../DataBases (127.0.0.1:5434)
+make db                  # общий Postgres 19 (127.0.0.1:5434) + ClickHouse/Grafana из ../DataBases
 make admin LOGIN=boss    # первый администратор (пароль спросит, ≥10 символов)
 make run                 # http://127.0.0.1:8090
 ```
 
 База `gearboxcrm` (роль `gearboxcrm`/`gearboxcrm`), миграции применяются при старте.
-Метрики собирает общий Prometheus (`http://127.0.0.1:9090`, job `gearboxcrm`).
+Метрики (`/metrics`) собирает общий OTel Collector, логи `make run` отправляет в него же по OTLP
+(`OTEL_EXPORTER_OTLP_ENDPOINT`); всё хранится в ClickHouse (сервис `gearboxcrm`, 14 дней) —
+дашборд «Проекты: обзор» в Grafana `http://127.0.0.1:3000`.
 Настройки — `config.example.yaml` → `config.yaml` или переменные `GB_*`.
 
 ```sh

@@ -157,12 +157,14 @@ erDiagram
 |---|---|---|
 | Postgres | общий `../DataBases`, `127.0.0.1:5434` | PGDG Postgres 19 на инстансе, сокет, peer-auth |
 | Приложение | `make run` → `127.0.0.1:8090` | systemd, встроенный TLS (autocert), `GOMEMLIMIT=96MiB` |
-| Метрики | общий Prometheus `:9090` скрейпит `/metrics` | `/metrics`, `/healthz`, `/readyz` на `127.0.0.1:9100` |
+| Метрики | общий OTel Collector скрейпит `/metrics` → ClickHouse → Grafana `:3000` | `/metrics`, `/healthz`, `/readyz` на `127.0.0.1:9100` |
 | Бэкапы | `make backup` в `../DataBases` | systemd-timer → `pg_dump` → S3 (30 дней / 1 год) |
 | Доставка | — | `make deploy`: arm64-бинарь → S3 → SSM |
 
 Логи — `log/slog` (текст локально, JSON в проде), одна строка на запрос с `request_id`,
-`user`, кодом и временем; без паролей, токенов, телефонов и query-строк.
+`user`, кодом и временем; без паролей, токенов, телефонов и query-строк. Если задан
+`OTEL_EXPORTER_OTLP_ENDPOINT` (локально его ставит `make run`), записи дублируются по OTLP/HTTP
+в общий коллектор (`internal/platform/telemetry`); в проде переменная не задана — только journald.
 
 ## Производительность БД
 

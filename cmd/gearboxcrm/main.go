@@ -32,6 +32,7 @@ import (
 	"gearboxcrm/internal/domain"
 	"gearboxcrm/internal/platform/config"
 	"gearboxcrm/internal/platform/metrics"
+	"gearboxcrm/internal/platform/telemetry"
 )
 
 var version = "dev"
@@ -45,7 +46,8 @@ func main() {
 	if err != nil {
 		fatal(err)
 	}
-	setupLogging(cfg)
+	flushLogs = setupLogging(cfg)
+	defer flushLogs()
 
 	args := os.Args[1:]
 	cmd := "serve"
@@ -74,17 +76,30 @@ func main() {
 	}
 }
 
+// flushLogs sends buffered OTLP log records; fatal calls it because os.Exit skips defers.
+var flushLogs = func() {}
+
 func fatal(err error) {
 	slog.Error("fatal", "err", err)
+	flushLogs()
 	os.Exit(1)
 }
 
-func setupLogging(cfg config.Config) {
+// setupLogging: stderr (text locally, JSON in prod) and, when OTEL_EXPORTER_OTLP_ENDPOINT is
+// set (make run), OTLP to the shared collector in ../DataBases.
+func setupLogging(cfg config.Config) (flush func()) {
 	var h slog.Handler = slog.NewTextHandler(os.Stderr, nil)
 	if cfg.Prod() {
 		h = slog.NewJSONHandler(os.Stderr, nil)
 	}
-	slog.SetDefault(slog.New(h))
+	log, shutdown := telemetry.Logger(context.Background(), h,
+		telemetry.Options{Service: "gearboxcrm", Version: version, Level: slog.LevelInfo})
+	slog.SetDefault(log)
+	return func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		_ = shutdown(ctx)
+	}
 }
 
 func open(ctx context.Context, cfg config.Config) (*pg.DB, *bootstrap.Services, error) {
@@ -318,8 +333,13 @@ func health(cfg config.Config) error {
 	if addr == "" {
 		addr = cfg.Addr
 	}
-	c := http.Client{Timeout: 3 * time.Second}
-	resp, err := c.Get("http://" + addr + "/readyz")
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+"/readyz", nil)
+	if err != nil {
+		return err
+	}
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return err
 	}

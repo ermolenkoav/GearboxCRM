@@ -40,9 +40,10 @@ CRM страйкбольной мастерской: учёт заказов н�
   язык в профиле пользователя (по умолчанию `ru`); пользовательские данные не переводятся.
 - **Безопасность**: пароли — argon2id (`golang.org/x/crypto`), сессии в Postgres,
   cookie `HttpOnly; Secure; SameSite=Lax`, CSRF — `http.CrossOriginProtection`.
-- **Метрики**: Prometheus (`client_golang`, `/metrics`); локально — общий Prometheus
-  `../DataBases` (скрейпит `host.docker.internal:8090`).
-- **Логи**: `log/slog` (JSON в проде, текст локально).
+- **Метрики**: `client_golang`, `/metrics`; локально — общий OTel Collector `../DataBases`
+  (скрейпит `host.docker.internal:8090`) → ClickHouse (поминутные агрегаты, 14 дней) → Grafana.
+- **Логи**: `log/slog` (JSON в проде, текст локально); при заданном `OTEL_EXPORTER_OTLP_ENDPOINT` —
+  ещё и OTLP/HTTP в тот же коллектор (`service.name=gearboxcrm`) → ClickHouse, 14 дней.
 - **Прод**: AWS EC2 `t4g.nano` (arm64, eu-central-1): Postgres 19 нативно, приложение — systemd с
   встроенным TLS (autocert), ежедневный `pg_dump` в S3.
 
@@ -99,5 +100,5 @@ internal/testdb        мигрированная пустая БД для ин�
 - Валюта одна — рубль; часовой пояс отчётов — `Europe/Moscow` (настраивается).
 
 ## External Dependencies
-- Локально: Docker (`../DataBases`: Postgres 19, Prometheus), Go.
+- Локально: Docker (`../DataBases`: Postgres 19, OTel Collector, ClickHouse, Grafana), Go.
 - Прод: AWS EC2, EBS, S3 (бэкапы), SSM, IAM-роль инстанса; домен + Let's Encrypt (autocert).
