@@ -93,3 +93,7 @@ make restore-check       # проверка восстановления пос�
 Почему помещается в 512 МБ: без Docker на инстансе, TLS в самом приложении (без Caddy/nginx),
 Postgres с `shared_buffers=64MB`, `max_connections=20`, приложение с `GOMEMLIMIT=96MiB`
 и пулом ≤ 5 соединений. Если памяти не хватит — `-var instance_type=t4g.micro`.
+
+## Лицензия
+
+[MIT](LICENSE)
