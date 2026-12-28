@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"gearboxcrm/internal/domain"
 )
@@ -24,14 +25,25 @@ type AuthService struct {
 	users    UserRepo
 	sessions SessionRepo
 	hasher   PasswordHasher
+	tx       TxManager
 	clock    Clock
 	cfg      AuthConfig
-	throttle *throttle
+	byLogin  *throttle     // failures per login+IP
+	byIP     *throttle     // failures per IP: trying many logins
+	slots    chan struct{} // concurrent password checks (each takes ~19 MB for argon2id)
 }
 
-func NewAuthService(u UserRepo, s SessionRepo, h PasswordHasher, c Clock, cfg AuthConfig) *AuthService {
-	return &AuthService{users: u, sessions: s, hasher: h, clock: c, cfg: cfg,
-		throttle: newThrottle(5, 15*time.Minute)}
+const (
+	loginFails    = 5
+	ipFails       = 30
+	failWindow    = 15 * time.Minute
+	loginParallel = 2
+)
+
+func NewAuthService(u UserRepo, s SessionRepo, h PasswordHasher, tx TxManager, c Clock, cfg AuthConfig) *AuthService {
+	return &AuthService{users: u, sessions: s, hasher: h, tx: tx, clock: c, cfg: cfg,
+		byLogin: newThrottle(loginFails, failWindow), byIP: newThrottle(ipFails, failWindow),
+		slots: make(chan struct{}, loginParallel)}
 }
 
 // LoginResult carries the raw session token for the cookie.
@@ -52,12 +64,23 @@ func newToken() (string, error) {
 
 // Login verifies credentials. Unknown login and wrong password are indistinguishable.
 func (a *AuthService) Login(ctx context.Context, login, password, userAgent, ip string) (LoginResult, error) {
-	key := strings.ToLower(strings.TrimSpace(login)) + "|" + ip
+	login = strings.TrimSpace(login)
+	if utf8.RuneCountInString(login) > domain.MaxLoginLen { // no such account; do not store the key
+		return LoginResult{}, domain.ErrUnauthorized
+	}
+	// The slot is taken before the limit check, so parallel attempts cannot slip past the limit.
+	select {
+	case a.slots <- struct{}{}:
+		defer func() { <-a.slots }()
+	case <-ctx.Done():
+		return LoginResult{}, ctx.Err()
+	}
+	key := strings.ToLower(login) + "|" + ip
 	now := a.clock.Now()
-	if a.throttle.blocked(key, now) {
+	if a.byLogin.blocked(key, now) || a.byIP.blocked(ip, now) {
 		return LoginResult{}, domain.ErrThrottled
 	}
-	u, hash, err := a.users.UserByLogin(ctx, strings.TrimSpace(login))
+	u, hash, err := a.users.UserByLogin(ctx, login)
 	if errors.Is(err, domain.ErrNotFound) {
 		hash = dummyHash // equalize timing
 	} else if err != nil {
@@ -65,10 +88,11 @@ func (a *AuthService) Login(ctx context.Context, login, password, userAgent, ip 
 	}
 	ok, verr := a.hasher.Verify(password, hash)
 	if err != nil || verr != nil || !ok || !u.Active {
-		a.throttle.fail(key, now)
+		a.byLogin.fail(key, now)
+		a.byIP.fail(ip, now)
 		return LoginResult{}, domain.ErrUnauthorized
 	}
-	a.throttle.reset(key)
+	a.byLogin.reset(key)
 	token, err := newToken()
 	if err != nil {
 		return LoginResult{}, err
@@ -150,10 +174,18 @@ func (a *AuthService) ChangePassword(ctx context.Context, u domain.User, current
 	if err != nil {
 		return err
 	}
-	if err := a.users.SetPassword(ctx, u.ID, h); err != nil {
-		return err
-	}
-	return a.sessions.DeleteUserSessions(ctx, u.ID, currentSession)
+	return a.savePassword(ctx, u.ID, h, currentSession)
+}
+
+// savePassword stores the hash and terminates the user's sessions (except one) atomically:
+// a new password must never leave old sessions alive.
+func (a *AuthService) savePassword(ctx context.Context, userID int64, hash string, exceptSession int64) error {
+	return a.tx.Do(ctx, func(ctx context.Context) error {
+		if err := a.users.SetPassword(ctx, userID, hash); err != nil {
+			return err
+		}
+		return a.sessions.DeleteUserSessions(ctx, userID, exceptSession)
+	})
 }
 
 func (a *AuthService) SetLocale(ctx context.Context, u domain.User, locale string) error {
@@ -219,13 +251,12 @@ func (a *AuthService) SetActive(ctx context.Context, actor domain.User, id int64
 	if id == actor.ID && !active {
 		return fmt.Errorf("cannot block yourself: %w", domain.ErrForbidden)
 	}
-	if err := a.users.SetUserActive(ctx, id, active); err != nil {
-		return err
-	}
-	if !active {
+	return a.tx.Do(ctx, func(ctx context.Context) error {
+		if err := a.users.SetUserActive(ctx, id, active); err != nil || active {
+			return err
+		}
 		return a.sessions.DeleteUserSessions(ctx, id, 0)
-	}
-	return nil
+	})
 }
 
 // ResetPassword sets a new password and terminates all the user's sessions.
@@ -253,21 +284,20 @@ func (a *AuthService) setPassword(ctx context.Context, id int64, pw string) erro
 	if err != nil {
 		return err
 	}
-	if err := a.users.SetPassword(ctx, id, h); err != nil {
-		return err
-	}
-	return a.sessions.DeleteUserSessions(ctx, id, 0)
+	return a.savePassword(ctx, id, h, 0)
 }
 
+// PurgeExpired deletes expired sessions and forgets old failed logins (run periodically).
 func (a *AuthService) PurgeExpired(ctx context.Context) (int64, error) {
-	return a.sessions.DeleteExpiredSessions(ctx, a.clock.Now())
+	now := a.clock.Now()
+	a.byLogin.purge(now)
+	a.byIP.purge(now)
+	return a.sessions.DeleteExpiredSessions(ctx, now)
 }
 
+// truncate cuts s to at most n bytes of valid UTF-8 (PostgreSQL rejects anything else).
 func truncate(s string, n int) string {
-	if len(s) > n {
-		return s[:n]
-	}
-	return s
+	return strings.ToValidUTF8(s[:min(len(s), n)], "")
 }
 
 // throttle: in-memory failed-login limiter (single instance is enough).
@@ -307,6 +337,15 @@ func (t *throttle) fail(key string, now time.Time) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.fails[key] = append(t.recent(key, now), now)
+}
+
+// purge drops keys without recent failures: otherwise they stay until the same key comes again.
+func (t *throttle) purge(now time.Time) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for key := range t.fails {
+		t.recent(key, now)
+	}
 }
 
 func (t *throttle) reset(key string) {

@@ -120,6 +120,13 @@ SELECT id FROM manufacturers WHERE id = ANY(@ids::bigint[]) ORDER BY id FOR UPDA
 -- name: LockModels :exec
 SELECT id FROM device_models WHERE id = ANY(@ids::bigint[]) ORDER BY id FOR UPDATE;
 
+-- name: PartInUse :one
+SELECT (EXISTS (SELECT 1 FROM stock_items x WHERE x.part_id = @id)
+    OR EXISTS (SELECT 1 FROM service_template_items x WHERE x.part_id = @id)
+    OR EXISTS (SELECT 1 FROM order_lines x WHERE x.part_id = @id)
+    OR EXISTS (SELECT 1 FROM order_line_items x WHERE x.part_id = @id)
+    OR EXISTS (SELECT 1 FROM installations x WHERE x.part_id = @id))::bool AS in_use;
+
 -- name: LockParts :exec
 SELECT id FROM parts WHERE id = ANY(@ids::bigint[]) ORDER BY id FOR UPDATE;
 

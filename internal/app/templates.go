@@ -25,8 +25,15 @@ type TemplateView struct {
 
 func (v TemplateView) StdProfit() domain.Money { return v.SalePrice - v.StdCost }
 
-func (s *TemplateService) List(ctx context.Context, sc domain.Scope, activeOnly bool) ([]TemplateView, error) {
-	ts, err := s.repo.ListTemplates(ctx, sc, activeOnly)
+// Active returns templates for the order form: without the standard cost, which takes a
+// query per consumable.
+func (s *TemplateService) Active(ctx context.Context, sc domain.Scope) ([]domain.ServiceTemplate, error) {
+	return s.repo.ListTemplates(ctx, sc, true)
+}
+
+// List returns all templates with their standard cost (the services page).
+func (s *TemplateService) List(ctx context.Context, sc domain.Scope) ([]TemplateView, error) {
+	ts, err := s.repo.ListTemplates(ctx, sc, false)
 	if err != nil {
 		return nil, err
 	}

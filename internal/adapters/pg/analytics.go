@@ -25,7 +25,12 @@ func (r Analytics) MonthlyFinance(ctx context.Context, s domain.Scope, from, to 
 }
 
 func (r Analytics) MonthlyWriteOffs(ctx context.Context, s domain.Scope, tz string, from, to time.Time) (map[time.Time]domain.Money, error) {
-	rs, err := r.q(ctx).MonthlyWriteOffs(ctx, db.MonthlyWriteOffsParams{MasterID: s.MasterID, Tz: tz, DateFrom: from, DateTo: to})
+	loc, err := time.LoadLocation(tz)
+	if err != nil {
+		return nil, err
+	}
+	midnight := func(d time.Time) time.Time { return time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, loc) }
+	rs, err := r.q(ctx).MonthlyWriteOffs(ctx, db.MonthlyWriteOffsParams{MasterID: s.MasterID, Tz: tz, AtFrom: midnight(from), AtTo: midnight(to)})
 	if err != nil {
 		return nil, mapErr(err)
 	}

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"log/slog"
 	"net/http"
 	"strconv"
 
@@ -146,7 +147,7 @@ func (s *Server) renderDeviceForm(w http.ResponseWriter, r *http.Request, code i
 		s.fail(w, r, err)
 		return
 	}
-	models, err := s.svc.Catalog.Models(r.Context(), "")
+	models, err := s.svc.Catalog.AllModels(r.Context())
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -296,12 +297,20 @@ func (s *Server) lookupDevices(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.fragment(w, r, http.StatusOK, "orders/new", "device-choice", s.view(r, "", intakeData{Devices: devs, ClientID: id}))
+	models, err := s.svc.Catalog.AllModels(r.Context()) // the "new device" option needs them
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.fragment(w, r, http.StatusOK, "orders/new", "device-choice", s.view(r, "", intakeData{Devices: devs, ClientID: id, Models: models}))
 }
 
-// categories returns part categories by code (cached per request is enough).
+// categories returns part categories by code; without them pages show codes instead of names.
 func (s *Server) categories(r *http.Request) map[string]domain.PartCategory {
-	cats, _ := s.svc.Catalog.Categories(r.Context())
+	cats, err := s.svc.Catalog.Categories(r.Context())
+	if err != nil {
+		slog.Error("categories", "request_id", requestID(r), "err", err)
+	}
 	m := make(map[string]domain.PartCategory, len(cats))
 	for _, c := range cats {
 		m[c.Code] = c

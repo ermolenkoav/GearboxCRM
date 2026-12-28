@@ -32,7 +32,7 @@
     <label class="{{if .Err "received_on"}}has-error{{end}}"><span>{{t "orders.received"}}</span><input type="date" name="received_on" value="{{or (.Val "received_on") $d.Today}}" required></label>
     <label><span>{{t "orders.complaint"}}</span><textarea name="complaint">{{.Val "complaint"}}</textarea></label>
     <div class="row">
-      <label class="{{if .Err "speed_before"}}has-error{{end}}"><span>{{t "orders.speed_before"}}</span>{{template "speed-input" (dict "name" "speed_before" "value" (.Val "speed_before"))}}{{template "err" (.Err "speed_before")}}</label>
+      <label class="{{if .Err "speed_before"}}has-error{{end}}"><span>{{t "orders.speed_before"}}</span>{{template "speed-input" (dict "name" "speed_before" "value" (.Val "speed_before") "unit" (.Val "speed_before_unit"))}}{{template "err" (.Err "speed_before")}}</label>
       <label class="shrink {{if .Err "bb_mass_g"}}has-error{{end}}"><span>{{t "orders.bb_mass"}}</span><input name="bb_mass_g" value="{{or (.Val "bb_mass_g") "0.20"}}" inputmode="decimal" class="qty-in">{{template "err" (.Err "bb_mass_g")}}</label>
     </div>
     <label class="{{if .Err "shots"}}has-error{{end}}"><span>{{t "orders.shots_question"}}</span><input name="shots" inputmode="numeric" value="{{.Val "shots"}}" placeholder="{{t "orders.shots_hint"}}">{{template "err" (.Err "shots")}}</label>
@@ -49,8 +49,8 @@
 
 {{define "device-choice"}}
 {{$d := .Data}}
-{{range $d.Devices}}<label class="results"><input type="radio" name="device_id" value="{{.ID}}"> <span>{{.Title}}{{if .Serial}} · № {{.Serial}}{{end}}</span></label>{{end}}
-{{if $d.Devices}}<label class="results"><input type="radio" name="device_id" value="0" checked> <span>{{t "orders.new_device"}}</span></label>{{end}}
+{{range $d.Devices}}<label class="results"><input type="radio" name="device_id" value="{{.ID}}" {{if eq (print .ID) ($.Val "device_id")}}checked{{end}}> <span>{{.Title}}{{if .Serial}} · № {{.Serial}}{{end}}</span></label>{{end}}
+{{if $d.Devices}}<label class="results"><input type="radio" name="device_id" value="0" {{if or (eq (.Val "device_id") "") (eq (.Val "device_id") "0")}}checked{{end}}> <span>{{t "orders.new_device"}}</span></label>{{end}}
 <div class="row" style="margin-top:.5rem">
   <label class="{{if .Err "device_model_id"}}has-error{{end}}"><span>{{t "devices.model"}}</span>
     <select name="device_model_id"><option value="">—</option>{{range $d.Models}}<option value="{{.ID}}" {{if eq (print .ID) ($.Val "device_model_id")}}selected{{end}}>{{.Title}}</option>{{end}}</select>

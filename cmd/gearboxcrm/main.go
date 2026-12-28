@@ -126,7 +126,9 @@ func serve(ctx context.Context, cfg config.Config) error {
 	}
 	metrics.BuildInfo.WithLabelValues(version).Set(1)
 	metrics.Gauge("active_sessions", "Sessions not yet expired.", func() float64 {
-		n, _ := svc.Sessions.CountActiveSessions(context.Background())
+		c, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		n, _ := svc.Sessions.CountActiveSessions(c) // on error 0; db_up tells why
 		return float64(n)
 	})
 	metrics.Gauge("db_up", "Whether PostgreSQL answers a ping.", func() float64 {
@@ -157,12 +159,12 @@ func serve(ctx context.Context, cfg config.Config) error {
 	go purgeSessions(ctx, svc)
 
 	var servers []*http.Server
+	failed := make(chan error, 3) // one slot per listener
 	start := func(s *http.Server, run func() error) {
 		servers = append(servers, s)
 		go func() {
 			if err := run(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-				slog.Error("listener", "addr", s.Addr, "err", err)
-				stopProcess()
+				failed <- fmt.Errorf("listener %s: %w", s.Addr, err)
 			}
 		}()
 	}
@@ -185,18 +187,17 @@ func serve(ctx context.Context, cfg config.Config) error {
 		start(s, s.ListenAndServe)
 		slog.Info("serving", "addr", "http://"+cfg.Addr, "version", version)
 	}
-	<-ctx.Done()
+	var failure error // a dead listener stops the process with a non-zero exit code
+	select {
+	case <-ctx.Done():
+	case failure = <-failed:
+	}
 	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	for _, s := range servers {
 		_ = s.Shutdown(shutdown)
 	}
-	return nil
-}
-
-func stopProcess() {
-	p, _ := os.FindProcess(os.Getpid())
-	_ = p.Signal(syscall.SIGTERM)
+	return failure
 }
 
 // opsHandler: /metrics, /healthz (process alive), /readyz (database reachable).

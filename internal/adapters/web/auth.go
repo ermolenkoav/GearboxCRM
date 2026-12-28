@@ -49,7 +49,10 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFrom(r)
-	_ = s.svc.Auth.Logout(r.Context(), u, sessionFrom(r).ID)
+	if err := s.svc.Auth.Logout(r.Context(), u, sessionFrom(r).ID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	s.clearSession(w)
 	redirect(w, r, "/login")
 }

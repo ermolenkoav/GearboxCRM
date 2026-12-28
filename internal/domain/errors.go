@@ -16,6 +16,7 @@ var (
 	ErrThrottled     = errors.New("too many attempts")
 	ErrInvalidStatus = errors.New("invalid status transition")
 	ErrFrozen        = errors.New("order is issued or cancelled")
+	ErrReplaced      = errors.New("order's component is replaced by another order")
 )
 
 // FieldErrors maps a form field to an i18n message key. It is an error so use

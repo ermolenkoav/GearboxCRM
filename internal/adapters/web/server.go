@@ -30,7 +30,7 @@ type Options struct {
 }
 
 func New(svc *bootstrap.Services, o Options) (*Server, error) {
-	tpl, err := NewRenderer(o.Dev)
+	tpl, err := NewRenderer(o.Dev, o.Clock.Now().Location())
 	if err != nil {
 		return nil, err
 	}
@@ -72,6 +72,7 @@ func (s *Server) Handler() http.Handler {
 	var h http.Handler = mux
 	h = http.NewCrossOriginProtection().Handler(h)
 	h = s.session(h)
+	h = limitBody(h)
 	h = securityHeaders(h)
 	h = logRequests(h)
 	h = metrics.Instrument(mux, h)
@@ -104,6 +105,8 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		s.errorPage(w, r, http.StatusConflict, "err.in_use")
 	case errors.Is(err, domain.ErrFrozen):
 		s.errorPage(w, r, http.StatusConflict, "err.frozen")
+	case errors.Is(err, domain.ErrReplaced):
+		s.errorPage(w, r, http.StatusConflict, "err.reopen_replaced")
 	case errors.Is(err, domain.ErrInvalidStatus):
 		s.errorPage(w, r, http.StatusConflict, "err.invalid_status")
 	case errors.As(err, &ins):
@@ -138,6 +141,8 @@ func (s *Server) userMessage(r *http.Request, err error) (string, bool) {
 		return s.T(r, "err.insufficient_detail", ins.PartName, qtyText(localeFrom(r), ins.Available)+" "+avail), true
 	case errors.Is(err, domain.ErrFrozen):
 		return s.T(r, "err.frozen"), true
+	case errors.Is(err, domain.ErrReplaced):
+		return s.T(r, "err.reopen_replaced"), true
 	case errors.Is(err, domain.ErrConflict):
 		return s.T(r, "err.in_use"), true
 	case errors.Is(err, domain.ErrInvalidStatus):

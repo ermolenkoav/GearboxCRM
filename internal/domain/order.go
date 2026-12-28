@@ -158,10 +158,10 @@ func (in Intake) Validate() error {
 	if in.ReceivedOn.IsZero() {
 		fe.Add("received_on", "err.required")
 	}
-	if in.BBMassG <= 0 || in.BBMassG > 1 {
+	if !ValidBBMass(in.BBMassG) {
 		fe.Add("bb_mass_g", "err.bb_mass")
 	}
-	if in.SpeedBefore != nil && (*in.SpeedBefore <= 0 || *in.SpeedBefore > 300) {
+	if in.SpeedBefore != nil && !in.SpeedBefore.Valid() {
 		fe.Add("speed_before", "err.speed")
 	}
 	if in.ShotsSinceLastVisit != nil && *in.ShotsSinceLastVisit < 0 {

@@ -24,6 +24,11 @@ func (r Orders) CreateOrder(ctx context.Context, s domain.Scope, o domain.Order)
 	return id, mapErr(err)
 }
 
+func (r Orders) LockOrder(ctx context.Context, s domain.Scope, id int64) error {
+	_, err := r.q(ctx).LockOrder(ctx, db.LockOrderParams{MasterID: s.MasterID, ID: id})
+	return mapErr(err)
+}
+
 // OrderByID loads the order with client, device, lines and items.
 func (r Orders) OrderByID(ctx context.Context, s domain.Scope, id int64) (domain.Order, error) {
 	q := r.q(ctx)
@@ -161,6 +166,11 @@ func (r Orders) CloseInstallations(ctx context.Context, s domain.Scope, orderID 
 
 func (r Orders) ReopenInstallations(ctx context.Context, s domain.Scope, orderID int64) error {
 	return mapErr(r.q(ctx).ReopenInstallations(ctx, db.ReopenInstallationsParams{MasterID: s.MasterID, RemovedOrderID: &orderID}))
+}
+
+func (r Orders) InstallationsReplaced(ctx context.Context, s domain.Scope, orderID int64) (bool, error) {
+	ok, err := r.q(ctx).InstallationsReplaced(ctx, db.InstallationsReplacedParams{MasterID: s.MasterID, OrderID: orderID})
+	return ok, mapErr(err)
 }
 
 func (r Orders) DeleteOrderInstallations(ctx context.Context, s domain.Scope, orderID int64) error {

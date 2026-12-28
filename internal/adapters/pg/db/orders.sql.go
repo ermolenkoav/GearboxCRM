@@ -208,6 +208,30 @@ func (q *Queries) DeleteReplaces(ctx context.Context, arg DeleteReplacesParams) 
 	return err
 }
 
+const installationsReplaced = `-- name: InstallationsReplaced :one
+SELECT EXISTS (
+    SELECT 1 FROM installations i JOIN order_lines l ON l.master_id = i.master_id AND l.id = i.installed_line_id
+    WHERE i.master_id = $1 AND l.order_id = $2
+      AND (i.removed_on IS NOT NULL
+           OR EXISTS (SELECT 1 FROM order_line_replaces r
+                      JOIN order_lines rl ON rl.master_id = r.master_id AND rl.id = r.line_id
+                      JOIN orders o ON o.master_id = rl.master_id AND o.id = rl.order_id
+                      WHERE r.master_id = i.master_id AND r.installation_id = i.id AND o.status <> 'cancelled'))
+)
+`
+
+type InstallationsReplacedParams struct {
+	MasterID int64
+	OrderID  int64
+}
+
+func (q *Queries) InstallationsReplaced(ctx context.Context, arg InstallationsReplacedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, installationsReplaced, arg.MasterID, arg.OrderID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const listOrders = `-- name: ListOrders :many
 WITH page AS (
     SELECT o.id, count(*) OVER ()::int AS total
@@ -332,6 +356,22 @@ func (q *Queries) ListOrders(ctx context.Context, arg ListOrdersParams) ([]ListO
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockOrder = `-- name: LockOrder :one
+SELECT id FROM orders WHERE master_id = $1 AND id = $2 FOR UPDATE
+`
+
+type LockOrderParams struct {
+	MasterID int64
+	ID       int64
+}
+
+func (q *Queries) LockOrder(ctx context.Context, arg LockOrderParams) (int64, error) {
+	row := q.db.QueryRow(ctx, lockOrder, arg.MasterID, arg.ID)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
 }
 
 const logStatus = `-- name: LogStatus :exec

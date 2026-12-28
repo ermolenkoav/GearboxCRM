@@ -1,4 +1,4 @@
-# Copy to config.yaml (optional — defaults suit local development). Every key has a GB_* env override.
+# Copy to config.yaml (optional — defaults suit local development). Every key except session.* has a GB_* env override.
 env: dev                      # dev | prod (prod: JSON logs, strict templates off)
 addr: 127.0.0.1:8090          # HTTP listen address (without TLS)
 ops_addr: ""                  # prod: 127.0.0.1:9100 for /metrics, /healthz, /readyz; empty — served on addr

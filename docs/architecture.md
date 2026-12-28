@@ -63,7 +63,7 @@ sequenceDiagram
     H->>U: OrderService.AddComponent(ctx, scope, 42, in)
     U->>T: Do(ctx, fn)
     T->>D: BEGIN
-    U->>R: OrderByID(scope, 42) — editable?
+    U->>R: LockOrder(scope, 42) FOR UPDATE · OrderByID — editable?
     U->>R: LockLots(scope, part) FOR UPDATE
     U->>U: domain.AllocateFIFO
     U->>R: AddLine · AddLineItem · ChangeLotQty · AddMove
@@ -74,9 +74,12 @@ sequenceDiagram
 
 - **Транзакции** открывает use case через `TxManager.Do`; репозитории берут `pgx.Tx` из контекста,
   поэтому один и тот же код работает внутри и вне транзакции; вложенные `Do` переиспользуют внешнюю.
+- **Конкурентность**: любая правка заказа (строки, статус, шапка) сначала блокирует его строку
+  (`LockOrder`), затем читает — параллельные запросы к одному заказу идут по очереди. Порядок
+  блокировок: заказ → партии.
 - **Ошибки**: `domain.FieldErrors` (поле → i18n-ключ) перерисовывают форму с 422;
   `ErrNotFound`/`ErrForbidden` → 404 (чужой id неотличим от несуществующего), `ErrConflict`,
-  `ErrFrozen`, `ErrInvalidStatus`, `InsufficientStockError` → 409 с сообщением.
+  `ErrFrozen`, `ErrReplaced`, `ErrInvalidStatus`, `InsufficientStockError` → 409 с сообщением.
 - **Рендер**: полная страница для обычных и boosted-запросов; именованный блок (`rows`, `work`,
   `merge-body`, …) — для HTMX-фрагментов. Страница ошибки при фрагментном запросе заменяет всю
   страницу (`HX-Retarget: body`).
@@ -143,7 +146,7 @@ erDiagram
 ## Фронтенд
 
 - `hx-boost` на `body`: ссылки и формы работают без перезагрузки, но каждая страница остаётся
-  обычной HTML-страницей (работает без JS, прямые URL, «назад»).
+  обычной HTML-страницей (прямые URL, «назад»). Формы работ внутри заказа — только через HTMX.
 - Частичные обновления: живой поиск (`rows`), строки заказа (`work`), замены компонента,
   ленивая форма слияния дубликатов.
 - JS — только `static/app.js`: подтверждения (`data-confirm`), строки шаблона услуги, мобильное

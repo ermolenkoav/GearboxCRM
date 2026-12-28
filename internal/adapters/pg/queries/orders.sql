@@ -13,6 +13,9 @@ SELECT id, year, seq, client_id, device_id, status, received_on, issued_on, comp
        speed_before_mps, speed_after_mps, bb_mass_g, shots_since_last_visit, created_at
 FROM orders WHERE master_id = $1 AND id = $2;
 
+-- name: LockOrder :one
+SELECT id FROM orders WHERE master_id = $1 AND id = $2 FOR UPDATE;
+
 -- name: OrderLines :many
 SELECT id, kind, template_id, part_id, client_supplied, name, qty, sale_price,
        coalesce((SELECT array_agg(r.installation_id ORDER BY r.installation_id) FROM order_line_replaces r
@@ -112,6 +115,17 @@ WHERE master_id = @master_id AND id = ANY(@ids::bigint[]) AND removed_on IS NULL
 
 -- name: ReopenInstallations :exec
 UPDATE installations SET removed_on = NULL, removed_order_id = NULL WHERE master_id = $1 AND removed_order_id = $2;
+
+-- name: InstallationsReplaced :one
+SELECT EXISTS (
+    SELECT 1 FROM installations i JOIN order_lines l ON l.master_id = i.master_id AND l.id = i.installed_line_id
+    WHERE i.master_id = @master_id AND l.order_id = @order_id
+      AND (i.removed_on IS NOT NULL
+           OR EXISTS (SELECT 1 FROM order_line_replaces r
+                      JOIN order_lines rl ON rl.master_id = r.master_id AND rl.id = r.line_id
+                      JOIN orders o ON o.master_id = rl.master_id AND o.id = rl.order_id
+                      WHERE r.master_id = i.master_id AND r.installation_id = i.id AND o.status <> 'cancelled'))
+);
 
 -- name: DeleteOrderInstallations :exec
 DELETE FROM installations i USING order_lines l

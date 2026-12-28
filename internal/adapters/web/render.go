@@ -26,14 +26,15 @@ var assets embed.FS
 type Renderer struct {
 	pages  map[i18n.Locale]map[string]*template.Template
 	bundle *i18n.Bundle
+	tz     *time.Location // moments (status log, stock moves, sessions) are shown in it
 }
 
-func NewRenderer(strict bool) (*Renderer, error) {
+func NewRenderer(strict bool, tz *time.Location) (*Renderer, error) {
 	bundle, err := i18n.Load(assets, "i18n", strict)
 	if err != nil {
 		return nil, err
 	}
-	r := &Renderer{pages: map[i18n.Locale]map[string]*template.Template{}, bundle: bundle}
+	r := &Renderer{pages: map[i18n.Locale]map[string]*template.Template{}, bundle: bundle, tz: tz}
 	partials, err := fs.Glob(assets, "templates/partials/*.html")
 	if err != nil {
 		return nil, err
@@ -90,7 +91,7 @@ func (r *Renderer) funcs(loc i18n.Locale) template.FuncMap {
 			}
 			return ""
 		},
-		"datetime": func(t time.Time) string { return i18n.DateTime(loc, t) },
+		"datetime": func(t time.Time) string { return i18n.DateTime(loc, t.In(r.tz)) },
 		"isodate": func(t any) string {
 			switch v := t.(type) {
 			case time.Time:
@@ -314,6 +315,8 @@ func (s *Server) exec(w http.ResponseWriter, r *http.Request, status int, page, 
 		s.setCookie(w, flashCookie, "", -1)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	// personal data, and one URL answers with a page or a fragment: nothing to keep in caches
+	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_, _ = buf.WriteTo(w)
 }

@@ -45,6 +45,10 @@ func (r Stock) UpdateStockItem(ctx context.Context, s domain.Scope, partID int64
 		SalePrice: int64(price), MinQty: int64(minQty)}))
 }
 
+func (r Stock) SetSalePrice(ctx context.Context, s domain.Scope, partID int64, price domain.Money) error {
+	return rows(r.q(ctx).SetSalePrice(ctx, db.SetSalePriceParams{MasterID: s.MasterID, PartID: partID, SalePrice: int64(price)}))
+}
+
 func lot(id, partID int64, rec domain.Lot) domain.Lot { rec.ID, rec.PartID = id, partID; return rec }
 
 func (r Stock) Lots(ctx context.Context, s domain.Scope, partID int64, onlyLeft bool) ([]domain.Lot, error) {

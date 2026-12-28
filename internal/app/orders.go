@@ -139,16 +139,12 @@ type OrderInfo struct {
 }
 
 func (s *OrderService) UpdateInfo(ctx context.Context, sc domain.Scope, id int64, info OrderInfo) error {
-	o, err := s.orders.OrderByID(ctx, sc, id)
-	if err != nil {
-		return err
-	}
 	fe := domain.FieldErrors{}
-	if info.BBMassG <= 0 || info.BBMassG > 1 {
+	if !domain.ValidBBMass(info.BBMassG) {
 		fe.Add("bb_mass_g", "err.bb_mass")
 	}
 	for f, sp := range map[string]*domain.Speed{"speed_before": info.SpeedBefore, "speed_after": info.SpeedAfter} {
-		if sp != nil && (*sp <= 0 || *sp > 300) {
+		if sp != nil && !sp.Valid() {
 			fe.Add(f, "err.speed")
 		}
 	}
@@ -161,15 +157,33 @@ func (s *OrderService) UpdateInfo(ctx context.Context, sc domain.Scope, id int64
 	if err := fe.Err(); err != nil {
 		return err
 	}
-	o.Complaint, o.Notes = strings.TrimSpace(info.Complaint), strings.TrimSpace(info.Notes)
-	o.SpeedBefore, o.SpeedAfter, o.BBMassG, o.ShotsSinceLastVisit = info.SpeedBefore, info.SpeedAfter, info.BBMassG, info.ShotsSinceLastVisit
-	o.ReceivedOn = info.ReceivedOn
-	return s.orders.UpdateOrderInfo(ctx, sc, o)
+	return s.tx.Do(ctx, func(ctx context.Context) error {
+		o, err := s.locked(ctx, sc, id)
+		if err != nil {
+			return err
+		}
+		if o.IssuedOn != nil && info.ReceivedOn.After(*o.IssuedOn) {
+			return domain.FieldErrors{"received_on": "err.received_after_issued"}
+		}
+		o.Complaint, o.Notes = strings.TrimSpace(info.Complaint), strings.TrimSpace(info.Notes)
+		o.SpeedBefore, o.SpeedAfter, o.BBMassG, o.ShotsSinceLastVisit = info.SpeedBefore, info.SpeedAfter, info.BBMassG, info.ShotsSinceLastVisit
+		o.ReceivedOn = info.ReceivedOn
+		return s.orders.UpdateOrderInfo(ctx, sc, o)
+	})
 }
 
-// editable loads an order and checks that its lines may change.
+// locked loads an order for a change (inside a transaction): the row lock is taken before
+// reading, so concurrent changes of one order run one after another on fresh data.
+func (s *OrderService) locked(ctx context.Context, sc domain.Scope, id int64) (domain.Order, error) {
+	if err := s.orders.LockOrder(ctx, sc, id); err != nil {
+		return domain.Order{}, err
+	}
+	return s.orders.OrderByID(ctx, sc, id)
+}
+
+// editable loads and locks an order and checks that its lines may change.
 func (s *OrderService) editable(ctx context.Context, sc domain.Scope, id int64) (domain.Order, error) {
-	o, err := s.orders.OrderByID(ctx, sc, id)
+	o, err := s.locked(ctx, sc, id)
 	if err != nil {
 		return o, err
 	}
@@ -262,8 +276,10 @@ func (s *OrderService) AddComponent(ctx context.Context, sc domain.Scope, orderI
 		in.Qty = domain.QtyOf(1)
 	}
 	p, err := s.catalog.PartByID(ctx, in.PartID)
-	if err != nil {
+	if errors.Is(err, domain.ErrNotFound) {
 		return domain.FieldErrors{"part_id": "err.required"}
+	} else if err != nil {
+		return err
 	}
 	if p.Kind != domain.KindComponent {
 		return domain.FieldErrors{"part_id": "err.not_component"}
@@ -273,6 +289,8 @@ func (s *OrderService) AddComponent(ctx context.Context, sc domain.Scope, orderI
 		price = *in.Price
 	} else if it, err := s.stock.StockItem(ctx, sc, p.ID); err == nil {
 		price = it.SalePrice
+	} else if !errors.Is(err, domain.ErrNotFound) { // no stock card — price 0
+		return err
 	}
 	if price < 0 {
 		return domain.FieldErrors{"price": "err.positive"}
@@ -282,7 +300,7 @@ func (s *OrderService) AddComponent(ctx context.Context, sc domain.Scope, orderI
 		if err != nil {
 			return err
 		}
-		if err := s.checkReplaces(ctx, sc, o.DeviceID, in.Replaces); err != nil {
+		if err := s.checkReplaces(ctx, sc, o.DeviceID, p, in.Replaces); err != nil {
 			return err
 		}
 		line := domain.Line{Kind: domain.LineComponent, PartID: &p.ID, ClientSupplied: in.ClientSupplied,
@@ -300,7 +318,7 @@ func (s *OrderService) AddComponent(ctx context.Context, sc domain.Scope, orderI
 	})
 }
 
-func (s *OrderService) checkReplaces(ctx context.Context, sc domain.Scope, deviceID int64, ids []int64) error {
+func (s *OrderService) checkReplaces(ctx context.Context, sc domain.Scope, deviceID int64, p domain.Part, ids []int64) error {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -309,11 +327,16 @@ func (s *OrderService) checkReplaces(ctx context.Context, sc domain.Scope, devic
 		return err
 	}
 	for _, id := range ids {
-		if !slices.ContainsFunc(insts, func(i domain.Installation) bool { return i.ID == id && i.Active() }) {
+		if !slices.ContainsFunc(insts, func(i domain.Installation) bool { return i.ID == id && replaceable(i, p) }) {
 			return domain.FieldErrors{"replaces": "err.replaces"}
 		}
 	}
 	return nil
+}
+
+// replaceable: part p may replace an active installation of the same category.
+func replaceable(i domain.Installation, p domain.Part) bool {
+	return i.Active() && i.Part.CategoryCode != nil && p.CategoryCode != nil && *i.Part.CategoryCode == *p.CategoryCode
 }
 
 // ReplaceCandidates are active installations on the order's device in the part's category.
@@ -332,7 +355,7 @@ func (s *OrderService) ReplaceCandidates(ctx context.Context, sc domain.Scope, o
 	}
 	var out []domain.Installation
 	for _, in := range insts {
-		if in.Active() && in.Part.CategoryCode != nil && p.CategoryCode != nil && *in.Part.CategoryCode == *p.CategoryCode {
+		if replaceable(in, p) {
 			out = append(out, in)
 		}
 	}
@@ -472,7 +495,7 @@ type StatusInput struct {
 
 func (s *OrderService) SetStatus(ctx context.Context, sc domain.Scope, orderID int64, in StatusInput) error {
 	return s.tx.Do(ctx, func(ctx context.Context) error {
-		o, err := s.orders.OrderByID(ctx, sc, orderID)
+		o, err := s.locked(ctx, sc, orderID)
 		if err != nil {
 			return err
 		}
@@ -482,32 +505,51 @@ func (s *OrderService) SetStatus(ctx context.Context, sc domain.Scope, orderID i
 		switch {
 		case in.To == domain.StatusIssued:
 			return s.issue(ctx, sc, o, in)
-		case o.Status == domain.StatusIssued: // reopen
-			if err := s.orders.DeleteOrderInstallations(ctx, sc, o.ID); err != nil {
-				return err
-			}
-			if err := s.orders.ReopenInstallations(ctx, sc, o.ID); err != nil {
-				return err
-			}
+		case o.Status == domain.StatusIssued:
+			err = s.undoInstallations(ctx, sc, o.ID)
 		case in.To == domain.StatusCancelled:
-			for _, l := range o.Lines {
-				for _, it := range l.Items {
-					if err := s.inventory.returnItem(ctx, sc, it.ID); err != nil {
-						return err
-					}
-					if err := s.orders.DeleteLineItem(ctx, sc, it.ID); err != nil {
-						return err
-					}
-				}
-			}
+			err = s.returnAll(ctx, sc, o)
+		}
+		if err != nil {
+			return err
 		}
 		return s.orders.SetOrderStatus(ctx, sc, o.ID, o.Status, in.To, nil)
 	})
 }
 
+// undoInstallations (reopening): the order's components leave the device, the replaced ones return.
+func (s *OrderService) undoInstallations(ctx context.Context, sc domain.Scope, orderID int64) error {
+	replaced, err := s.orders.InstallationsReplaced(ctx, sc, orderID)
+	if err != nil {
+		return err
+	}
+	if replaced { // deleting them would lose the other order's replacement
+		return domain.ErrReplaced
+	}
+	if err := s.orders.DeleteOrderInstallations(ctx, sc, orderID); err != nil {
+		return err
+	}
+	return s.orders.ReopenInstallations(ctx, sc, orderID)
+}
+
+// returnAll (cancelling) returns everything written off for the order to its lots.
+func (s *OrderService) returnAll(ctx context.Context, sc domain.Scope, o domain.Order) error {
+	for _, l := range o.Lines {
+		for _, it := range l.Items {
+			if err := s.inventory.returnItem(ctx, sc, it.ID); err != nil {
+				return err
+			}
+			if err := s.orders.DeleteLineItem(ctx, sc, it.ID); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func (s *OrderService) issue(ctx context.Context, sc domain.Scope, o domain.Order, in StatusInput) error {
 	if in.SpeedAfter != nil {
-		if *in.SpeedAfter <= 0 || *in.SpeedAfter > 300 {
+		if !in.SpeedAfter.Valid() {
 			return domain.FieldErrors{"speed_after": "err.speed"}
 		}
 		o.SpeedAfter = in.SpeedAfter
@@ -524,6 +566,9 @@ func (s *OrderService) issue(ctx context.Context, sc domain.Scope, o domain.Orde
 	if on.Before(o.ReceivedOn) {
 		return domain.FieldErrors{"issued_on": "err.issued_before_received"}
 	}
+	if err := s.checkReplacedOn(ctx, sc, o, on); err != nil {
+		return err
+	}
 	for _, l := range o.Lines {
 		if l.Kind != domain.LineComponent {
 			continue
@@ -538,6 +583,27 @@ func (s *OrderService) issue(ctx context.Context, sc domain.Scope, o domain.Orde
 		}
 	}
 	return s.orders.SetOrderStatus(ctx, sc, o.ID, o.Status, domain.StatusIssued, &on)
+}
+
+// checkReplacedOn: every part the order replaces must still be on the device and must not
+// have been installed after the issue date.
+func (s *OrderService) checkReplacedOn(ctx context.Context, sc domain.Scope, o domain.Order, on time.Time) error {
+	insts, err := s.devices.Installations(ctx, sc, o.DeviceID)
+	if err != nil {
+		return err
+	}
+	for _, l := range o.Lines {
+		for _, id := range l.Replaces {
+			i := slices.IndexFunc(insts, func(i domain.Installation) bool { return i.ID == id })
+			if i < 0 || !insts[i].Active() {
+				return domain.FieldErrors{"issued_on": "err.replaced_elsewhere"}
+			}
+			if insts[i].InstalledOn.After(on) {
+				return domain.FieldErrors{"issued_on": "err.issued_before_installed"}
+			}
+		}
+	}
+	return nil
 }
 
 func findLine(o domain.Order, id int64) (domain.Line, bool) {

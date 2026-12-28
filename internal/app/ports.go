@@ -32,10 +32,10 @@ type Page struct {
 	Size   int
 }
 
+const maxPage = 1_000_000 // keeps the offset within int32
+
 func (p Page) Norm() Page {
-	if p.Number < 1 {
-		p.Number = 1
-	}
+	p.Number = min(max(p.Number, 1), maxPage)
 	if p.Size < 1 || p.Size > 200 {
 		p.Size = 25
 	}
@@ -110,6 +110,8 @@ type CatalogRepo interface {
 	PartByID(ctx context.Context, id int64) (domain.Part, error)
 	CreatePart(ctx context.Context, p domain.Part) (domain.Part, error)
 	UpdatePart(ctx context.Context, p domain.Part) error
+	// PartInUse: some master stocks, installed, sold or planned the part.
+	PartInUse(ctx context.Context, id int64) (bool, error)
 	DeletePart(ctx context.Context, id int64) error
 
 	// merging duplicates
@@ -169,6 +171,7 @@ type StockRepo interface {
 	StockItem(ctx context.Context, s domain.Scope, partID int64) (domain.StockItem, error)
 	EnsureStockItem(ctx context.Context, s domain.Scope, partID int64) error
 	UpdateStockItem(ctx context.Context, s domain.Scope, partID int64, salePrice domain.Money, minQty domain.Qty) error
+	SetSalePrice(ctx context.Context, s domain.Scope, partID int64, price domain.Money) error
 	Lots(ctx context.Context, s domain.Scope, partID int64, onlyLeft bool) ([]domain.Lot, error)
 	// LockLots returns lots with stock in FIFO order, locked FOR UPDATE.
 	LockLots(ctx context.Context, s domain.Scope, partID int64) ([]domain.Lot, error)
@@ -202,6 +205,8 @@ type OrderRepo interface {
 	NextOrderSeq(ctx context.Context, s domain.Scope, year int) (int, error)
 	CreateOrder(ctx context.Context, s domain.Scope, o domain.Order) (int64, error)
 	OrderByID(ctx context.Context, s domain.Scope, id int64) (domain.Order, error)
+	// LockOrder locks the order row FOR UPDATE until the end of the transaction.
+	LockOrder(ctx context.Context, s domain.Scope, id int64) error
 	ListOrders(ctx context.Context, s domain.Scope, f OrderFilter, p Page) ([]OrderRow, int, error)
 	UpdateOrderInfo(ctx context.Context, s domain.Scope, o domain.Order) error
 	SetOrderStatus(ctx context.Context, s domain.Scope, id int64, from, to domain.OrderStatus, issuedOn *time.Time) error
@@ -216,6 +221,9 @@ type OrderRepo interface {
 
 	CloseInstallations(ctx context.Context, s domain.Scope, orderID int64, ids []int64, on time.Time) error
 	ReopenInstallations(ctx context.Context, s domain.Scope, orderID int64) error
+	// InstallationsReplaced: a component installed by the order is already removed, or
+	// a line of another (not cancelled) order replaces it.
+	InstallationsReplaced(ctx context.Context, s domain.Scope, orderID int64) (bool, error)
 	DeleteOrderInstallations(ctx context.Context, s domain.Scope, orderID int64) error
 	StatusLog(ctx context.Context, s domain.Scope, orderID int64) ([]StatusChange, error)
 }

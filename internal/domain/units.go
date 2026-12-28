@@ -72,6 +72,14 @@ type Speed float64
 
 const fpsPerMPS = 3.28084
 
+const maxSpeed Speed = 300 // m/s
+
+// Valid is written so that NaN (accepted by ParseFloat) is not valid.
+func (s Speed) Valid() bool { return s > 0 && s <= maxSpeed }
+
+// ValidBBMass: grams; NaN is not valid.
+func ValidBBMass(g float64) bool { return g > 0 && g <= 1 }
+
 func SpeedFromFPS(fps float64) Speed { return Speed(math.Round(fps/fpsPerMPS*100) / 100) }
 
 func (s Speed) MPS() float64 { return float64(s) }

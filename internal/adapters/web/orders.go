@@ -80,7 +80,7 @@ type intakeData struct {
 }
 
 func (s *Server) renderIntake(w http.ResponseWriter, r *http.Request, code int, clientID int64, fe domain.FieldErrors) {
-	models, err := s.svc.Catalog.Models(r.Context(), "")
+	models, err := s.svc.Catalog.AllModels(r.Context())
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -148,7 +148,7 @@ type orderData struct {
 	Order       domain.Order
 	Totals      domain.Totals
 	Log         []app.StatusChange
-	Templates   []app.TemplateView
+	Templates   []domain.ServiceTemplate
 	Components  []domain.StockItem
 	Consumable  []domain.StockItem
 	AllParts    []domain.Part
@@ -177,7 +177,7 @@ func (s *Server) orderData(r *http.Request, id int64) (orderData, error) {
 // editingData: templates, stock and the parts catalogue for the forms of an editable order.
 func (s *Server) editingData(ctx context.Context, sc domain.Scope, d *orderData) error {
 	var err error
-	if d.Templates, err = s.svc.Templates.List(ctx, sc, true); err != nil {
+	if d.Templates, err = s.svc.Templates.Active(ctx, sc); err != nil {
 		return err
 	}
 	items, err := s.svc.Inventory.List(ctx, sc, app.StockFilter{})

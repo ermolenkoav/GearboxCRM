@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"gearboxcrm/internal/domain"
 	"gearboxcrm/internal/platform/i18n"
@@ -128,7 +129,7 @@ func TestTranslationsComplete(t *testing.T) {
 }
 
 func TestTemplatesParse(t *testing.T) {
-	if _, err := NewRenderer(true); err != nil {
+	if _, err := NewRenderer(true, time.UTC); err != nil {
 		t.Fatal(err)
 	}
 }

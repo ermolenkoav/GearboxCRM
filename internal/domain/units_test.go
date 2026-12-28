@@ -1,6 +1,9 @@
 package domain
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func TestParseMoney(t *testing.T) {
 	cases := map[string]Money{"1234": 123400, "1 234,50": 123450, "0.5": 50, "12.34": 1234, " 7 ": 700, "-3": -300}
@@ -56,5 +59,14 @@ func TestPartCanMergeInto(t *testing.T) {
 	}
 	if a.CanMergeInto(Part{ID: 4, Kind: KindComponent, Unit: UnitG}) == nil {
 		t.Error("consumable → component must fail")
+	}
+}
+
+func TestNaNIsNotValid(t *testing.T) {
+	if Speed(math.NaN()).Valid() || Speed(0).Valid() || Speed(301).Valid() || !Speed(120).Valid() {
+		t.Error("speed validation")
+	}
+	if ValidBBMass(math.NaN()) || ValidBBMass(0) || !ValidBBMass(0.2) {
+		t.Error("BB mass validation")
 	}
 }

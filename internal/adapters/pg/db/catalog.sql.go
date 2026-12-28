@@ -604,6 +604,21 @@ func (q *Queries) PartByManufacturerAndName(ctx context.Context, arg PartByManuf
 	return i, err
 }
 
+const partInUse = `-- name: PartInUse :one
+SELECT (EXISTS (SELECT 1 FROM stock_items x WHERE x.part_id = $1)
+    OR EXISTS (SELECT 1 FROM service_template_items x WHERE x.part_id = $1)
+    OR EXISTS (SELECT 1 FROM order_lines x WHERE x.part_id = $1)
+    OR EXISTS (SELECT 1 FROM order_line_items x WHERE x.part_id = $1)
+    OR EXISTS (SELECT 1 FROM installations x WHERE x.part_id = $1))::bool AS in_use
+`
+
+func (q *Queries) PartInUse(ctx context.Context, id int64) (bool, error) {
+	row := q.db.QueryRow(ctx, partInUse, id)
+	var in_use bool
+	err := row.Scan(&in_use)
+	return in_use, err
+}
+
 const partsByManufacturer = `-- name: PartsByManufacturer :many
 SELECT p.id, p.manufacturer_id, coalesce(m.name, '')::text AS manufacturer_name, p.name, p.kind,
        p.category_code, p.unit, p.comment

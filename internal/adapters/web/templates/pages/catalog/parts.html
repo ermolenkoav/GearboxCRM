@@ -4,8 +4,8 @@
 <div class="row" style="margin-bottom:.8rem">
   <form class="row" hx-get="/catalog/parts" hx-target="#catalog-rows" hx-trigger="input changed delay:300ms from:input[name=q], change from:select" hx-push-url="true">
     <label><span>{{t "common.search"}}</span><input type="search" name="q" value="{{.Query.Get "q"}}"></label>
-    <label class="shrink"><span>{{t "catalog.kind"}}</span><select name="kind"><option value="">{{t "common.all"}}</option><option value="component">{{t "kind.component"}}</option><option value="consumable">{{t "kind.consumable"}}</option></select></label>
-    <label class="shrink"><span>{{t "stock.category"}}</span><select name="category"><option value="">{{t "common.all"}}</option>{{range .Data.Categories}}<option value="{{.Code}}">{{catname .}}</option>{{end}}</select></label>
+    <label class="shrink"><span>{{t "catalog.kind"}}</span><select name="kind"><option value="">{{t "common.all"}}</option><option value="component" {{if eq (.Query.Get "kind") "component"}}selected{{end}}>{{t "kind.component"}}</option><option value="consumable" {{if eq (.Query.Get "kind") "consumable"}}selected{{end}}>{{t "kind.consumable"}}</option></select></label>
+    <label class="shrink"><span>{{t "stock.category"}}</span><select name="category"><option value="">{{t "common.all"}}</option>{{range .Data.Categories}}<option value="{{.Code}}" {{if eq .Code ($.Query.Get "category")}}selected{{end}}>{{catname .}}</option>{{end}}</select></label>
   </form>
   <a class="btn shrink" href="/catalog/parts/new">+ {{t "catalog.new_part"}}</a>
 </div>

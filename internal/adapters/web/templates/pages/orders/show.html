@@ -138,11 +138,11 @@
       <input type="hidden" name="form" value="component">
       <h3>+ {{t "orders.add_component"}}</h3>
       <label class="{{if $cmp}}{{if .Err "part_id"}}has-error{{end}}{{end}}"><span>{{t "orders.from_stock"}}</span>
-        <select name="part_id" hx-get="/orders/{{$o.ID}}/replace-candidates" hx-target="#replace-{{$o.ID}}" hx-trigger="change">
+        <select name="part_id" hx-get="/orders/{{$o.ID}}/replace-candidates" hx-target="#replace-{{$o.ID}}" hx-swap="innerHTML" hx-trigger="change{{if and $cmp (not (.Val "client_supplied"))}}, load{{end}}">
           <option value="">—</option>{{range .Data.Components}}<option value="{{.PartID}}" {{if $cmp}}{{if eq (print .PartID) ($.Val "part_id")}}selected{{end}}{{end}}>{{.Part.Title}} ({{qty .OnHand .Part.Unit}}) — {{money .SalePrice}}</option>{{end}}</select>{{if $cmp}}{{template "err" (.Err "part_id")}}{{end}}</label>
       <details {{if $cmp}}{{if .Val "client_supplied"}}open{{end}}{{end}}><summary>{{t "orders.client_supplied"}}</summary>
         <label style="margin-top:.4rem"><input type="checkbox" name="client_supplied" {{if $cmp}}{{if .Val "client_supplied"}}checked{{end}}{{end}}> {{t "orders.client_supplied_hint"}}</label>
-        <select name="client_part_id" aria-label="{{t "orders.client_supplied"}}" hx-get="/orders/{{$o.ID}}/replace-candidates" hx-target="#replace-{{$o.ID}}" hx-trigger="change"><option value="">—</option>{{range .Data.AllParts}}<option value="{{.ID}}" {{if $cmp}}{{if eq (print .ID) ($.Val "client_part_id")}}selected{{end}}{{end}}>{{.Title}}</option>{{end}}</select>
+        <select name="client_part_id" aria-label="{{t "orders.client_supplied"}}" hx-get="/orders/{{$o.ID}}/replace-candidates" hx-target="#replace-{{$o.ID}}" hx-swap="innerHTML" hx-trigger="change{{if and $cmp (.Val "client_supplied")}}, load{{end}}"><option value="">—</option>{{range .Data.AllParts}}<option value="{{.ID}}" {{if $cmp}}{{if eq (print .ID) ($.Val "client_part_id")}}selected{{end}}{{end}}>{{.Title}}</option>{{end}}</select>
       </details>
       <div class="row">
         <label class="shrink {{if $cmp}}{{if .Err "qty"}}has-error{{end}}{{end}}"><span>{{t "stock.qty"}}</span>

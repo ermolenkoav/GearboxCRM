@@ -20,7 +20,11 @@ func parseForm(r *http.Request) *form {
 	return &form{r: r, fe: domain.FieldErrors{}}
 }
 
-func (f *form) str(k string) string { return strings.TrimSpace(f.r.PostForm.Get(k)) }
+// str returns a trimmed value without bytes PostgreSQL text cannot hold (NUL, broken UTF-8).
+func (f *form) str(k string) string {
+	v := strings.ReplaceAll(f.r.PostForm.Get(k), "\x00", "")
+	return strings.TrimSpace(strings.ToValidUTF8(v, ""))
+}
 
 func (f *form) bool(k string) bool { v := f.str(k); return v == "on" || v == "true" || v == "1" }
 

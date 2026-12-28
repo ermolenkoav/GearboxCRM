@@ -473,6 +473,24 @@ func (q *Queries) NetConsumed(ctx context.Context, arg NetConsumedParams) ([]Net
 	return items, nil
 }
 
+const setSalePrice = `-- name: SetSalePrice :execrows
+UPDATE stock_items SET sale_price = $3 WHERE master_id = $1 AND part_id = $2
+`
+
+type SetSalePriceParams struct {
+	MasterID  int64
+	PartID    int64
+	SalePrice int64
+}
+
+func (q *Queries) SetSalePrice(ctx context.Context, arg SetSalePriceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setSalePrice, arg.MasterID, arg.PartID, arg.SalePrice)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const stockItem = `-- name: StockItem :one
 SELECT si.part_id, si.sale_price, si.min_qty,
        coalesce((SELECT sum(l.qty_left) FROM stock_lots l WHERE l.master_id = si.master_id AND l.part_id = si.part_id), 0)::bigint AS on_hand,

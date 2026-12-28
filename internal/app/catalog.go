@@ -155,7 +155,25 @@ func (c *CatalogService) UpdatePart(ctx context.Context, actor domain.User, p do
 	if err := p.Validate(); err != nil {
 		return err
 	}
-	return dupAs(c.repo.UpdatePart(ctx, p), "name")
+	return dupAs(c.tx.Do(ctx, func(ctx context.Context) error {
+		if err := c.repo.LockParts(ctx, p.ID); err != nil { // new references wait
+			return err
+		}
+		cur, err := c.repo.PartByID(ctx, p.ID)
+		if err != nil {
+			return err
+		}
+		if cur.Unit != p.Unit || cur.Kind != p.Kind {
+			used, err := c.repo.PartInUse(ctx, p.ID)
+			if err != nil {
+				return err
+			}
+			if used { // would silently turn every master's grams into pieces
+				return domain.FieldErrors{"unit": "err.part_in_use"}
+			}
+		}
+		return c.repo.UpdatePart(ctx, p)
+	}), "name")
 }
 
 func (c *CatalogService) DeletePart(ctx context.Context, actor domain.User, id int64) error {

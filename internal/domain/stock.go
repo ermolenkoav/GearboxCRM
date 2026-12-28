@@ -31,6 +31,7 @@ type Receipt struct {
 	UnitCost   Money
 	Supplier   string
 	Note       string
+	SalePrice  *Money // new default sale price; nil keeps the current one
 }
 
 func (r Receipt) Validate() error {
@@ -43,6 +44,9 @@ func (r Receipt) Validate() error {
 	}
 	if r.UnitCost < 0 {
 		fe.Add("unit_cost", "err.positive")
+	}
+	if r.SalePrice != nil && *r.SalePrice < 0 {
+		fe.Add("sale_price", "err.positive")
 	}
 	if r.ReceivedOn.IsZero() {
 		fe.Add("received_on", "err.required")

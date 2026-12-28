@@ -43,7 +43,7 @@ func (s *InventoryService) Card(ctx context.Context, sc domain.Scope, partID int
 	return StockCard{Item: it, Lots: lots, Moves: moves}, err
 }
 
-// Receive books a lot; the stock card is created on first receipt.
+// Receive books a lot and, if given, sets the sale price; the stock card is created on first receipt.
 func (s *InventoryService) Receive(ctx context.Context, sc domain.Scope, r domain.Receipt) error {
 	r.Supplier, r.Note = strings.TrimSpace(r.Supplier), strings.TrimSpace(r.Note)
 	if r.ReceivedOn.IsZero() {
@@ -63,7 +63,13 @@ func (s *InventoryService) Receive(ctx context.Context, sc domain.Scope, r domai
 		if err != nil {
 			return err
 		}
-		return s.stock.AddMove(ctx, sc, domain.Move{LotID: lotID, Kind: domain.MoveReceipt, Qty: r.Qty, UnitCost: r.UnitCost}, nil)
+		if err := s.stock.AddMove(ctx, sc, domain.Move{LotID: lotID, Kind: domain.MoveReceipt, Qty: r.Qty, UnitCost: r.UnitCost}, nil); err != nil {
+			return err
+		}
+		if r.SalePrice == nil {
+			return nil
+		}
+		return s.stock.SetSalePrice(ctx, sc, r.PartID, *r.SalePrice)
 	})
 }
 

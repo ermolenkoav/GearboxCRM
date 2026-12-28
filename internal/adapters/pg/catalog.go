@@ -119,6 +119,11 @@ func (r Catalog) UpdatePart(ctx context.Context, p domain.Part) error {
 		Kind: string(p.Kind), CategoryCode: p.CategoryCode, Unit: string(p.Unit), Comment: p.Comment}))
 }
 
+func (r Catalog) PartInUse(ctx context.Context, id int64) (bool, error) {
+	used, err := r.q(ctx).PartInUse(ctx, id)
+	return used, mapErr(err)
+}
+
 func (r Catalog) DeletePart(ctx context.Context, id int64) error {
 	return rows(r.q(ctx).DeletePart(ctx, id))
 }

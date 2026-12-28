@@ -59,8 +59,17 @@ func Instrument(mux *http.ServeMux, next http.Handler) http.Handler {
 		start := time.Now()
 		next.ServeHTTP(rec, r)
 		HTTPDuration.WithLabelValues(route).Observe(time.Since(start).Seconds())
-		HTTPRequests.WithLabelValues(route, r.Method, strconv.Itoa(rec.code)).Inc()
+		HTTPRequests.WithLabelValues(route, methodLabel(r.Method), strconv.Itoa(rec.code)).Inc()
 	})
+}
+
+// methodLabel keeps the label bounded: clients may send any string as a method.
+func methodLabel(m string) string {
+	switch m {
+	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions:
+		return m
+	}
+	return "other"
 }
 
 type statusRecorder struct {

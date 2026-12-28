@@ -108,7 +108,7 @@ func TestExplain(t *testing.T) {
 	_, _ = q("LockLots").LockLots(ctx, db.LockLotsParams{MasterID: m, PartID: partID})
 	_, _ = q("Moves").Moves(ctx, db.MovesParams{MasterID: m, PartID: partID, Lim: 100})
 	_, _ = q("MonthlyFinance").MonthlyFinance(ctx, db.MonthlyFinanceParams{MasterID: m, DateFrom: from, DateTo: to})
-	_, _ = q("MonthlyWriteOffs").MonthlyWriteOffs(ctx, db.MonthlyWriteOffsParams{MasterID: m, Tz: "Europe/Moscow", DateFrom: from, DateTo: to})
+	_, _ = q("MonthlyWriteOffs").MonthlyWriteOffs(ctx, db.MonthlyWriteOffsParams{MasterID: m, Tz: "Europe/Moscow", AtFrom: from, AtTo: to})
 	_, _ = q("PartConsumption").PartConsumption(ctx, db.PartConsumptionParams{MasterID: m, DateFrom: from, DateTo: to})
 	_, _ = q("TopClients").TopClients(ctx, db.TopClientsParams{MasterID: m, DateFrom: from, DateTo: to, Lim: 50})
 	_, _ = q("ClientFlow").ClientFlow(ctx, db.ClientFlowParams{MasterID: m, DateFrom: from, DateTo: to})

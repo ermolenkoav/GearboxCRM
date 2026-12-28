@@ -38,7 +38,10 @@ type Session struct {
 	IP         string
 }
 
-const MinPasswordLen = 10
+const (
+	MinPasswordLen = 10
+	MaxLoginLen    = 64
+)
 
 type NewUser struct {
 	Login       string
@@ -55,7 +58,7 @@ func (n *NewUser) Normalize() {
 
 func (n NewUser) Validate() error {
 	fe := FieldErrors{}
-	if l := utf8.RuneCountInString(n.Login); l < 3 || l > 64 || strings.ContainsAny(n.Login, " \t") {
+	if l := utf8.RuneCountInString(n.Login); l < 3 || l > MaxLoginLen || strings.ContainsAny(n.Login, " \t") {
 		fe.Add("login", "err.login")
 	}
 	if n.DisplayName == "" {

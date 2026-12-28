@@ -1,6 +1,7 @@
 package web
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 
@@ -89,18 +90,13 @@ func (s *Server) receivePage(w http.ResponseWriter, r *http.Request) {
 func (s *Server) receive(w http.ResponseWriter, r *http.Request) {
 	f := parseForm(r)
 	rc := domain.Receipt{PartID: f.id("part_id"), Qty: f.qty("qty", true), ReceivedOn: f.date("received_on"),
-		Supplier: f.str("supplier"), Note: f.str("note")}
+		Supplier: f.str("supplier"), Note: f.str("note"), SalePrice: f.money("sale_price", false)}
 	if c := f.money("unit_cost", true); c != nil {
 		rc.UnitCost = *c
 	}
-	sale := f.money("sale_price", false)
 	err := f.err()
 	if err == nil {
 		err = s.svc.Inventory.Receive(r.Context(), scope(r), rc)
-	}
-	if err == nil && sale != nil {
-		cur, _ := s.svc.Inventory.Card(r.Context(), scope(r), rc.PartID)
-		err = s.svc.Inventory.UpdateItem(r.Context(), scope(r), rc.PartID, *sale, cur.Item.MinQty)
 	}
 	if fe, ok := isFieldErr(err); ok {
 		s.renderReceive(w, r, http.StatusUnprocessableEntity, rc.PartID, fe)
@@ -129,14 +125,17 @@ func (s *Server) stockShow(w http.ResponseWriter, r *http.Request) {
 func (s *Server) renderStockCard(w http.ResponseWriter, r *http.Request, code int, fe domain.FieldErrors) {
 	partID := pathID(r, "part")
 	card, err := s.svc.Inventory.Card(r.Context(), scope(r), partID)
-	if err != nil {
+	if errors.Is(err, domain.ErrNotFound) {
 		// part exists in the catalog but not in this master's stock yet: show an empty card
 		p, perr := s.svc.Catalog.Part(r.Context(), partID)
 		if perr != nil {
-			s.fail(w, r, err)
+			s.fail(w, r, perr)
 			return
 		}
 		card = app.StockCard{Item: domain.StockItem{PartID: p.ID, Part: p}}
+	} else if err != nil {
+		s.fail(w, r, err)
+		return
 	}
 	v := s.view(r, "stock", stockCardData{StockCard: card, CatMap: s.categories(r)})
 	v.Title = card.Item.Part.Title()
@@ -197,7 +196,7 @@ func (s *Server) writeOff(w http.ResponseWriter, r *http.Request) {
 // ---- service templates ----
 
 func (s *Server) templates(w http.ResponseWriter, r *http.Request) {
-	list, err := s.svc.Templates.List(r.Context(), scope(r), false)
+	list, err := s.svc.Templates.List(r.Context(), scope(r))
 	if err != nil {
 		s.fail(w, r, err)
 		return

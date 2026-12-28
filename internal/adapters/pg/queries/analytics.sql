@@ -11,12 +11,13 @@ WHERE o.master_id = $1 AND o.status = 'issued' AND o.issued_on >= @date_from::da
 GROUP BY 1 ORDER BY 1;
 
 -- name: MonthlyWriteOffs :many
--- Списания со склада (брак, недостача) по месяцам в часовом поясе отчётов.
+-- Списания со склада (брак, недостача) по месяцам в часовом поясе отчётов. Период — моментами,
+-- а не выражением над mv.at: иначе не работает индекс (master_id, at).
 SELECT date_trunc('month', mv.at AT TIME ZONE @tz::text)::date AS month,
        coalesce(sum(round(-mv.qty::numeric * mv.unit_cost / 1000)), 0)::bigint AS cost
 FROM stock_moves mv
 WHERE mv.master_id = $1 AND mv.kind = 'adjust'
-  AND (mv.at AT TIME ZONE @tz::text)::date >= @date_from::date AND (mv.at AT TIME ZONE @tz::text)::date < @date_to::date
+  AND mv.at >= @at_from::timestamptz AND mv.at < @at_to::timestamptz
 GROUP BY 1 ORDER BY 1;
 
 -- name: PartConsumption :many

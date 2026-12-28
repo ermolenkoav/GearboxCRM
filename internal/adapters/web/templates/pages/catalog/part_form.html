@@ -10,7 +10,7 @@
   <div class="row">
     <label><span>{{t "catalog.kind"}}</span><select name="kind"><option value="component" {{if eq $p.Kind "component"}}selected{{end}}>{{t "kind.component"}}</option><option value="consumable" {{if eq $p.Kind "consumable"}}selected{{end}}>{{t "kind.consumable"}}</option></select></label>
     <label class="{{if .Err "category"}}has-error{{end}}"><span>{{t "stock.category"}} ({{t "catalog.for_components"}})</span><select name="category"><option value="">—</option>{{range .Data.Categories}}<option value="{{.Code}}" {{if eq .Code (derefStr $p.CategoryCode)}}selected{{end}}>{{catname .}}</option>{{end}}</select>{{template "err" (.Err "category")}}</label>
-    <label class="shrink"><span>{{t "an.unit"}}</span><select name="unit">{{range .Data.Units}}<option value="{{.}}" {{if eq . $p.Unit}}selected{{end}}>{{t (print "unit." .)}}</option>{{end}}</select></label>
+    <label class="shrink {{if .Err "unit"}}has-error{{end}}"><span>{{t "an.unit"}}</span><select name="unit">{{range .Data.Units}}<option value="{{.}}" {{if eq . $p.Unit}}selected{{end}}>{{t (print "unit." .)}}</option>{{end}}</select>{{template "err" (.Err "unit")}}</label>
   </div>
   <label><span>{{t "catalog.comment"}}</span><textarea name="comment">{{$p.Comment}}</textarea></label>
   {{if not $p.ID}}<label><input type="checkbox" name="then" value="stock" checked> {{t "catalog.then_stock"}}</label>{{end}}

@@ -85,6 +85,10 @@ func clientIP(r *http.Request) string {
 // session resolves the session cookie and the locale (user setting → cookie → Accept-Language).
 func (s *Server) session(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/static/") { // no user needed: spare the query
+			next.ServeHTTP(w, r)
+			return
+		}
 		ctx := r.Context()
 		loc := i18n.FromAcceptLanguage(r.Header.Get("Accept-Language"))
 		if c, err := r.Cookie(langCookie); err == nil {
@@ -106,8 +110,9 @@ func (s *Server) session(next http.Handler) http.Handler {
 				}
 			case errors.Is(err, domain.ErrUnauthorized):
 				s.clearSession(w)
-			default:
-				slog.Error("authenticate", "err", err)
+			default: // the database is down: the user is not logged out, so no redirect to /login
+				s.fail(w, r.WithContext(context.WithValue(ctx, localeKey, loc)), err)
+				return
 			}
 		}
 		ctx = context.WithValue(ctx, localeKey, loc)
@@ -164,6 +169,16 @@ func securityHeaders(next http.Handler) http.Handler {
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "same-origin")
 		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'")
+		next.ServeHTTP(w, r)
+	})
+}
+
+// maxBody caps request bodies: the app has only text forms, and /login is open to anyone.
+const maxBody = 256 << 10
+
+func limitBody(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
 		next.ServeHTTP(w, r)
 	})
 }

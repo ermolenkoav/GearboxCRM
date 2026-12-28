@@ -30,6 +30,9 @@ INSERT INTO stock_items (master_id, part_id) VALUES ($1, $2) ON CONFLICT DO NOTH
 -- name: UpdateStockItem :execrows
 UPDATE stock_items SET sale_price = $3, min_qty = $4 WHERE master_id = $1 AND part_id = $2;
 
+-- name: SetSalePrice :execrows
+UPDATE stock_items SET sale_price = $3 WHERE master_id = $1 AND part_id = $2;
+
 -- name: Lots :many
 SELECT id, part_id, received_on, qty_received, qty_left, unit_cost, supplier, note FROM stock_lots
 WHERE master_id = $1 AND part_id = $2 AND (NOT @only_left::bool OR qty_left > 0)

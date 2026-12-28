@@ -426,15 +426,15 @@ SELECT date_trunc('month', mv.at AT TIME ZONE $2::text)::date AS month,
        coalesce(sum(round(-mv.qty::numeric * mv.unit_cost / 1000)), 0)::bigint AS cost
 FROM stock_moves mv
 WHERE mv.master_id = $1 AND mv.kind = 'adjust'
-  AND (mv.at AT TIME ZONE $2::text)::date >= $3::date AND (mv.at AT TIME ZONE $2::text)::date < $4::date
+  AND mv.at >= $3::timestamptz AND mv.at < $4::timestamptz
 GROUP BY 1 ORDER BY 1
 `
 
 type MonthlyWriteOffsParams struct {
 	MasterID int64
 	Tz       string
-	DateFrom time.Time
-	DateTo   time.Time
+	AtFrom   time.Time
+	AtTo     time.Time
 }
 
 type MonthlyWriteOffsRow struct {
@@ -442,13 +442,14 @@ type MonthlyWriteOffsRow struct {
 	Cost  int64
 }
 
-// Списания со склада (брак, недостача) по месяцам в часовом поясе отчётов.
+// Списания со склада (брак, недостача) по месяцам в часовом поясе отчётов. Период — моментами,
+// а не выражением над mv.at: иначе не работает индекс (master_id, at).
 func (q *Queries) MonthlyWriteOffs(ctx context.Context, arg MonthlyWriteOffsParams) ([]MonthlyWriteOffsRow, error) {
 	rows, err := q.db.Query(ctx, monthlyWriteOffs,
 		arg.MasterID,
 		arg.Tz,
-		arg.DateFrom,
-		arg.DateTo,
+		arg.AtFrom,
+		arg.AtTo,
 	)
 	if err != nil {
 		return nil, err
